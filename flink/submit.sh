@@ -10,6 +10,8 @@ export S3_SECRET_KEY="${S3_SECRET_KEY:-gipsecret}"
 export GROUP_SUFFIX="${GROUP_SUFFIX:-}"
 export WATERMARK_DELAY_HOURS="${WATERMARK_DELAY_HOURS:-2}"
 
+# Literal on purpose: envsubst receives this list of variable names, the shell must not expand it.
+# shellcheck disable=SC2016
 VARS='${STARTUP_MODE} ${POSTGRES_PASSWORD} ${S3_ACCESS_KEY} ${S3_SECRET_KEY} ${GROUP_SUFFIX} ${WATERMARK_DELAY_HOURS}'
 FLINK=/opt/flink/bin
 

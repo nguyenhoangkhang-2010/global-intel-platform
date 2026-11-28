@@ -108,6 +108,27 @@ docs/              runbook, measured results, roadmap
 .gitattributes     keeps shell scripts LF so they run inside Linux containers
 ```
 
+## Development and CI
+
+Branches: `main` is always runnable, `develop` integrates, work happens on short-lived `feat/`,
+`fix/`, `docs/` and `chore/` branches merged through pull requests.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request:
+
+| Job | Checks |
+|---|---|
+| Static checks | `docker compose config`, shellcheck, SQL template placeholders (`scripts/check-sql-templates.sh`), dashboard JSON, YAML |
+| Ingestion unit tests | `pytest` over the connectors' parsing logic (no network, no Kafka) |
+| Database schema | applies `db/init` twice to an empty TimescaleDB + PostGIS and asserts hypertables, the continuous aggregate, idempotent upserts and the geometry trigger (`scripts/check-db-init.sh`) |
+
+Run the same checks locally:
+
+```powershell
+docker run --rm -v "${PWD}:/mnt:ro" -w /mnt koalaman/shellcheck:stable -x scripts/*.sh flink/submit.sh
+& "C:\Program Files\Git\bin\bash.exe" scripts/check-sql-templates.sh
+cd ingestion; pip install -r requirements-dev.txt; python -m pytest -q
+```
+
 ## Status and roadmap
 
 Done and verified end-to-end: ingestion, three Flink SQL jobs, TimescaleDB/PostGIS serving, Iceberg
