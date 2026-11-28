@@ -1,0 +1,130 @@
+"""CLI:  python -m gip_ingest live
+        python -m gip_ingest backfill --sources weather,air,flood,quake --days 30 --cities 10
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import logging
+import os
+import time
+from typing import Callable, Iterable
+
+from . import sources
+from .common import TOPICS, Http, KafkaOut, load_cities, now_ms
+
+log = logging.getLogger("gip")
+
+
+# --------------------------------------------------------------------------- live
+def _emit(out: KafkaOut, topic: str, records: Iterable[sources.Record]) -> int:
+    n = 0
+    for key, rec, ts in records:
+        rec["_ingested_at"] = now_ms()
+        out.send(topic, key, rec, ts)
+        n += 1
+    return n
+
+
+def run_live() -> None:
+    http, out, cities = Http(), KafkaOut(), load_cities()
+    interval = {
+        "weather": int(os.environ.get("GIP_INTERVAL_WEATHER", 900)),
+        "air": int(os.environ.get("GIP_INTERVAL_AIR", 1800)),
+        "flood": int(os.environ.get("GIP_INTERVAL_FLOOD", 3600)),
+        "quake": int(os.environ.get("GIP_INTERVAL_QUAKE", 60)),
+        "traffic": int(os.environ.get("GIP_INTERVAL_TRAFFIC", 300)),
+    }
+    fetch: dict[str, Callable[[], Iterable[sources.Record]]] = {
+        "weather": lambda: sources.weather_live(http, cities),
+        "air": lambda: sources.air_live(http, cities),
+        "flood": lambda: sources.flood_live(http, cities),
+        "quake": lambda: sources.quake_live(http, "all_hour"),
+        "traffic": lambda: sources.traffic_live(http),
+    }
+    # Warm start: the last 24h of earthquakes, so a fresh stack has hazard data immediately.
+    log.info("warm start: %d quakes", _emit(out, TOPICS["quake"], sources.quake_live(http, "all_day")))
+
+    next_at = {name: 0.0 for name in interval}
+    log.info("live ingestion for %d cities, intervals=%s", len(cities), interval)
+    while True:
+        now = time.time()
+        for name, due in next_at.items():
+            if now < due:
+                continue
+            try:
+                n = _emit(out, TOPICS[name], fetch[name]())
+                log.info("%-8s -> %-16s %5d records", name, TOPICS[name], n)
+                next_at[name] = now + interval[name]
+            except Exception:  # noqa: BLE001 - one flaky source must not stop the others
+                log.exception("%s poll failed; retrying in 60s", name)
+                next_at[name] = now + min(interval[name], 60)
+        out.flush(timeout=10)
+        time.sleep(1)
+
+
+# --------------------------------------------------------------------------- backfill
+def run_backfill(args: argparse.Namespace) -> None:
+    http, out = Http(), KafkaOut(args.bootstrap)
+    cities = load_cities(limit=args.cities)
+    wanted = [s.strip() for s in args.sources.split(",") if s.strip()]
+
+    today = dt.date.today()
+    end = dt.date.fromisoformat(args.end) if args.end else today - dt.timedelta(days=1)
+    start = dt.date.fromisoformat(args.start) if args.start else end - dt.timedelta(days=args.days - 1)
+    log.info("backfill %s .. %s | %d cities | sources=%s", start, end, len(cities), wanted)
+
+    started, total = time.time(), 0
+    cursor = start
+    while cursor <= end:
+        win_end = min(cursor + dt.timedelta(days=args.window_days - 1), end)
+        for name in wanted:
+            w_end = win_end
+            if name == "weather":  # the ERA5 archive lags real time by ~5 days
+                w_end = min(win_end, today - dt.timedelta(days=6))
+                if cursor > w_end:
+                    log.warning("weather: %s is newer than the archive; skipped", cursor)
+                    continue
+            if name == "weather":
+                recs = list(sources.weather_history(http, cities, cursor, w_end))
+            elif name == "air":
+                recs = list(sources.air_history(http, cities, cursor, w_end))
+            elif name == "flood":
+                recs = list(sources.flood_history(http, cities, cursor, w_end))
+            elif name == "quake":
+                recs = list(sources.quake_history(http, cursor, w_end))
+            else:
+                raise SystemExit(f"unknown source {name!r} (weather, air, flood, quake)")
+            # Emit in event-time order across ALL cities, so consumers see realistic ordering.
+            recs.sort(key=lambda r: r[2] or 0)
+            total += _emit(out, TOPICS[name], recs)
+            log.info("%s..%s %-7s %8d records sent (total %d, %.0f rec/s)",
+                     cursor, w_end, name, len(recs), total, total / max(time.time() - started, 1e-9))
+        out.flush()
+        cursor = win_end + dt.timedelta(days=1)
+
+    out.flush()
+    log.info("backfill done: %d records in %.1fs (failed=%d)", total, time.time() - started, out.failed)
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(message)s")
+    ap = argparse.ArgumentParser(prog="gip_ingest")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("live", help="poll all sources forever")
+
+    bf = sub.add_parser("backfill", help="load real historical data into the raw topics")
+    bf.add_argument("--sources", default="weather,air,flood,quake")
+    bf.add_argument("--days", type=int, default=30)
+    bf.add_argument("--start", help="YYYY-MM-DD (overrides --days)")
+    bf.add_argument("--end", help="YYYY-MM-DD (default: yesterday)")
+    bf.add_argument("--cities", type=int, default=None, help="use the first N configured cities")
+    bf.add_argument("--window-days", type=int, default=30)
+    bf.add_argument("--bootstrap", default=os.environ.get("KAFKA_BOOTSTRAP", "localhost:29092"))
+
+    args = ap.parse_args()
+    run_live() if args.cmd == "live" else run_backfill(args)
+
+
+if __name__ == "__main__":
+    main()

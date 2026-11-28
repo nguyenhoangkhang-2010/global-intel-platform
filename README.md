@@ -1,0 +1,122 @@
+# Global Real-time Intelligence Data Platform (GIP)
+
+A distributed streaming data platform that ingests **real public data** (weather, air quality,
+river flooding, earthquakes, road disruptions) from five heterogeneous sources, normalizes it,
+validates it, de-duplicates it, serves it spatially and temporally, and can **replay history**
+through the same pipeline.
+
+It is built to demonstrate data-engineering skills at the distributed-systems level, not just ETL:
+throughput, latency, fault tolerance, consistency, replayability and data quality are each
+**measured** (see [docs/results.md](docs/results.md)), not claimed.
+
+```
+ Open-Meteo (weather, air, flood)  ─┐
+ USGS earthquakes (GeoJSON)        ─┼─►  Python connectors ─► Kafka raw.* (infinite retention = system of record)
+ TfL road disruptions (nested JSON)─┘                              │
+                                                                   ▼
+                                       ┌──────────── Flink job 1: gip-normalize ─────────────┐
+                                       │ 5 dialects → 1 canonical long schema, unit/time     │
+                                       │ normalization, data-quality rules, keyed dedup      │
+                                       └──────────────┬──────────────────────┬───────────────┘
+                                                      ▼                      ▼
+                                          Kafka clean.observations     PostgreSQL dq_rejects
+                                                      │
+                         ┌────────────────────────────┼─────────────────────────────┐
+                         ▼                            ▼                             ▼
+                Flink job 2: gip-serve        Flink job 3: gip-lake          (any new consumer,
+                upsert → TimescaleDB+PostGIS  Iceberg v2 on S3 (REST catalog) e.g. model eval)
+                1h windows, z-score anomalies
+                         │
+                         ▼
+        Grafana (maps, time series, DQ, pipeline health) · Prometheus (Flink metrics)
+```
+
+## Quick start
+
+Requirements: Docker Desktop (≥ 10 GB memory for the VM), PowerShell 5.1+ for the helper scripts.
+
+```powershell
+docker compose up -d --build        # ~3 min on first run (pulls images, downloads connector jars)
+```
+
+| What | Where |
+|---|---|
+| Grafana dashboard (anonymous viewer, admin/admin to edit) | http://localhost:3001 |
+| Flink UI (jobs, checkpoints, backpressure) | http://localhost:8081 |
+| Kafka UI | http://localhost:8085 |
+| Prometheus | http://localhost:9095 |
+| Iceberg REST catalog | http://localhost:8181 |
+| S3 API (SeaweedFS) | http://localhost:8333 (keys in `config/s3.json`) |
+| PostgreSQL / TimescaleDB / PostGIS | `localhost:5432`, db `gip`, user `gip` |
+
+Live data starts flowing immediately (the `ingest` service polls every source on its own cadence).
+Load a year of **real history** for 30 cities (≈ 5 M observations, ~2 minutes):
+
+```powershell
+docker compose run --rm ingest backfill --sources weather,air,flood,quake --days 365 --cities 30
+```
+
+Everything the demo claims can be re-run:
+
+```powershell
+./scripts/verify-consistency.ps1        # Postgres vs Iceberg: identical rows, no duplicate keys
+./scripts/chaos-kill-taskmanager.ps1    # SIGKILL a TaskManager mid-stream, measure recovery
+./scripts/lake.ps1 lake_stats           # Flink batch SQL over the Iceberg lake
+```
+
+## Data sources (all free, no API key)
+
+| Source | Format quirks the pipeline has to absorb |
+|---|---|
+| Open-Meteo forecast / ERA5 archive | columnar arrays (live: a `current` object), ISO time without zone, wind in km/h |
+| Open-Meteo air quality (CAMS model) | hourly, µg/m³, US AQI index, nulls over some grid cells |
+| Open-Meteo flood (GloFAS model) | daily date strings, river discharge m³/s |
+| USGS earthquakes | GeoJSON, epoch **milliseconds**, rolling feed ⇒ every poll repeats events |
+| TfL road disruptions | nested JSON, ordinal severity as strings, ISO time with `Z`, full snapshot each poll |
+
+Note: air quality and river discharge are **model analyses** (CAMS / GloFAS) sampled at city
+coordinates, not ground sensors. The platform is source-agnostic; real sensor networks plug in as
+another connector. Data © Open-Meteo (CC BY 4.0), USGS (public domain), Transport for London (Open
+Government Licence).
+
+## Design decisions worth reading
+
+- **Raw is immutable and infinite.** `raw.*` topics keep source field names/units/time formats and
+  never expire, so history can be re-processed with new logic. Bugs in normalization are fixed by
+  replaying, not by repairing data.
+- **Canonical long schema** `(source, domain, station_id, lat, lon, metric, value, unit, event_time)`
+  makes five very different feeds queryable together; PostGIS adds the spatial dimension.
+- **Deterministic `obs_id`** (`source|station|metric|event_time`) makes every sink an idempotent
+  upsert. Duplicates are absorbed twice (Flink keyed state, then the primary key) and replays
+  converge to the same state: effectively-once without paying for transactional Kafka sinks.
+- **Every rejected record is kept** in `dq_rejects` with the first rule it violated.
+- **Event-time windows vs. completeness** is an explicit trade-off, measured in
+  [docs/results.md](docs/results.md): Flink windows are low-latency but drop late events; the
+  authoritative hourly rollup is a TimescaleDB continuous aggregate that heals itself.
+
+## Repository layout
+
+```
+config/            cities.yaml (monitored locations), s3.json (object-store credentials, dev only)
+ingestion/         Python connectors: live pollers + historical backfill, idempotent Kafka producer
+flink/             Dockerfile (connectors), config.yaml (checkpointing, RocksDB, S3), sql/ (3 jobs)
+db/init/           TimescaleDB hypertables, PostGIS geometry trigger, continuous aggregate
+grafana/           provisioned datasources + dashboard
+observability/     Prometheus scrape config
+scripts/           topic creation, chaos experiment, consistency check, lake queries
+docs/              runbook, measured results, roadmap
+.gitattributes     keeps shell scripts LF so they run inside Linux containers
+```
+
+## Status and roadmap
+
+Done and verified end-to-end: ingestion, three Flink SQL jobs, TimescaleDB/PostGIS serving, Iceberg
+lake, Grafana, Prometheus metrics, chaos + consistency scripts.
+
+Not built yet (the original brief lists them; they are honest next steps, see
+[docs/roadmap.md](docs/roadmap.md)): Airflow orchestration, dbt marts, data lineage, Superset,
+Debezium CDC, MQTT ingestion, schema registry, cost model.
+
+Deviation from the brief: MinIO's community images can no longer be pulled (Docker Hub and Quay both
+denied access), so the S3-compatible store is SeaweedFS. All components speak plain S3, so swapping
+it back is a configuration change.

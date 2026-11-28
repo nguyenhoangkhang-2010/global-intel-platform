@@ -1,0 +1,147 @@
+{
+  "uid": "gip-overview",
+  "title": "GIP - Global Intelligence Overview",
+  "tags": ["gip"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-7d", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "city",
+        "label": "City",
+        "type": "query",
+        "datasource": { "type": "grafana-postgresql-datasource", "uid": "gip-pg" },
+        "query": "SELECT DISTINCT station_id FROM observations WHERE domain = 'weather' ORDER BY 1",
+        "refresh": 2,
+        "multi": true,
+        "includeAll": false,
+        "current": { "selected": true, "text": ["hcmc", "hanoi", "bangkok"], "value": ["hcmc", "hanoi", "bangkok"] }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1, "type": "stat", "title": "Observations stored",
+      "gridPos": { "x": 0, "y": 0, "w": 6, "h": 4 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "gip-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT count(*) AS observations FROM observations" }],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    },
+    {
+      "id": 2, "type": "stat", "title": "Rejected by data-quality rules",
+      "gridPos": { "x": 6, "y": 0, "w": 6, "h": 4 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "gip-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT count(*) AS rejected FROM dq_rejects" }],
+      "fieldConfig": { "defaults": { "unit": "short", "color": { "mode": "fixed", "fixedColor": "orange" } }, "overrides": [] },
+      "options": { "colorMode": "value" }
+    },
+    {
+      "id": 3, "type": "stat", "title": "Anomalies flagged (all time)",
+      "gridPos": { "x": 12, "y": 0, "w": 6, "h": 4 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "gip-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT count(*) AS anomalies FROM anomalies" }],
+      "fieldConfig": { "defaults": { "unit": "short", "color": { "mode": "fixed", "fixedColor": "red" } }, "overrides": [] },
+      "options": { "colorMode": "value" }
+    },
+    {
+      "id": 4, "type": "stat", "title": "Source-to-database latency, p50 (last 30 min)",
+      "gridPos": { "x": 18, "y": 0, "w": 6, "h": 4 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "gip-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM processed_at - ingest_time)) AS p50_seconds FROM observations WHERE processed_at > now() - interval '30 minutes'" }],
+      "fieldConfig": { "defaults": { "unit": "s", "decimals": 2 }, "overrides": [] }
+    },
+    {
+      "id": 5, "type": "geomap", "title": "Latest PM2.5 (ug/m3) by city",
+      "gridPos": { "x": 0, "y": 4, "w": 12, "h": 10 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "gip-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT DISTINCT ON (station_id) station_id, lat AS latitude, lon AS longitude, value AS pm2_5 FROM observations WHERE metric = 'pm2_5' ORDER BY station_id, event_time DESC" }],
+      "options": {
+        "view": { "id": "zero", "lat": 15, "lon": 40, "zoom": 1.6 },
+        "basemap": { "type": "osm-standard", "name": "Basemap" },
+        "layers": [{
+          "type": "markers", "name": "PM2.5",
+          "location": { "mode": "coords", "latitude": "latitude", "longitude": "longitude" },
+          "config": {
+            "showLegend": true,
+            "style": {
+              "size": { "field": "pm2_5", "min": 5, "max": 18, "fixed": 8 },
+              "color": { "field": "pm2_5", "fixed": "dark-green" },
+              "opacity": 0.8
+            }
+          }
+        }]
+      },
+      "fieldConfig": { "defaults": { "color": { "mode": "continuous-GrYlRd" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 35 }, { "color": "red", "value": 100 }] } }, "overrides": [] }
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "PM2.5 hourly mean (ug/m3)",
+      "gridPos": { "x": 12, "y": 4, "w": 12, "h": 10 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "gip-pg" },
+      "targets": [{ "refId": "A", "format": "time_series", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT bucket AS time, station_id AS metric, avg_value AS value FROM obs_hourly WHERE metric = 'pm2_5' AND station_id IN ($city) AND $__timeFilter(bucket) ORDER BY 1" }],
+      "fieldConfig": { "defaults": { "unit": "none", "custom": { "lineWidth": 1, "showPoints": "never" } }, "overrides": [] }
+    },
+    {
+      "id": 7, "type": "timeseries", "title": "Rainfall (mm per hour)",
+      "gridPos": { "x": 0, "y": 14, "w": 12, "h": 8 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "gip-pg" },
+      "targets": [{ "refId": "A", "format": "time_series", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT bucket AS time, station_id AS metric, max_value AS value FROM obs_hourly WHERE metric = 'precipitation' AND station_id IN ($city) AND $__timeFilter(bucket) ORDER BY 1" }],
+      "fieldConfig": { "defaults": { "unit": "none", "decimals": 1, "custom": { "drawStyle": "bars", "fillOpacity": 60 } }, "overrides": [] }
+    },
+    {
+      "id": 8, "type": "timeseries", "title": "River discharge (m3/s)",
+      "gridPos": { "x": 12, "y": 14, "w": 12, "h": 8 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "gip-pg" },
+      "targets": [{ "refId": "A", "format": "time_series", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT event_time AS time, station_id AS metric, value FROM observations WHERE metric = 'river_discharge' AND station_id IN ($city) AND $__timeFilter(event_time) ORDER BY 1" }],
+      "fieldConfig": { "defaults": { "unit": "none", "custom": { "lineWidth": 2, "showPoints": "auto" } }, "overrides": [] }
+    },
+    {
+      "id": 9, "type": "table", "title": "Latest anomalies (rolling z-score > 3.5)",
+      "gridPos": { "x": 0, "y": 22, "w": 10, "h": 8 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "gip-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT event_time, station_id, metric, round(value::numeric, 1) AS value, round(window_mean::numeric, 1) AS mean, round(z_score::numeric, 1) AS z FROM anomalies ORDER BY event_time DESC LIMIT 50" }]
+    },
+    {
+      "id": 10, "type": "barchart", "title": "Rejected records by reason",
+      "gridPos": { "x": 10, "y": 22, "w": 6, "h": 8 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "gip-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT reason, count(*) AS records FROM dq_rejects GROUP BY 1 ORDER BY 2 DESC" }],
+      "options": { "xField": "reason", "legend": { "showLegend": false } }
+    },
+    {
+      "id": 11, "type": "table", "title": "Earthquakes M4.5+ (last 30 days)",
+      "gridPos": { "x": 16, "y": 22, "w": 8, "h": 8 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "gip-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT m.event_time, m.value AS magnitude, d.value AS depth_km, round(m.lat::numeric, 2) AS lat, round(m.lon::numeric, 2) AS lon FROM observations m LEFT JOIN observations d ON d.station_id = m.station_id AND d.metric = 'quake_depth' AND d.event_time = m.event_time WHERE m.metric = 'quake_magnitude' AND m.value >= 4.5 AND m.event_time > now() - interval '30 days' ORDER BY m.event_time DESC LIMIT 50" }]
+    },
+    {
+      "id": 12, "type": "timeseries", "title": "Flink source throughput (records/s)",
+      "gridPos": { "x": 0, "y": 30, "w": 12, "h": 8 },
+      "timeFrom": "1h",
+      "datasource": { "type": "prometheus", "uid": "gip-prom" },
+      "targets": [{ "refId": "A", "expr": "sum by (job_name) (flink_taskmanager_job_task_operator_numRecordsOutPerSecond{operator_name=~\"Source.*\"})", "legendFormat": "{{job_name}}" }],
+      "fieldConfig": { "defaults": { "unit": "ops" }, "overrides": [] }
+    },
+    {
+      "id": 13, "type": "timeseries", "title": "Kafka consumer lag, max (records)",
+      "gridPos": { "x": 12, "y": 30, "w": 12, "h": 8 },
+      "timeFrom": "1h",
+      "datasource": { "type": "prometheus", "uid": "gip-prom" },
+      "targets": [{ "refId": "A", "expr": "max by (job_name) (flink_taskmanager_job_task_operator_KafkaSourceReader_KafkaConsumer_records_lag_max)", "legendFormat": "{{job_name}}" }],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    }
+  ]
+}

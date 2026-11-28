@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "gip",
+      "credentials": [{ "accessKey": "gipaccess", "secretKey": "gipsecret" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

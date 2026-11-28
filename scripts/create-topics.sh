@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Creates all Kafka topics. Idempotent.
+# raw.*  : system of record, kept forever (retention.ms=-1) so any consumer can replay history.
+# clean.*: normalized + validated + de-duplicated stream (the curated contract for consumers).
+set -euo pipefail
+
+BOOTSTRAP="${KAFKA_BOOTSTRAP:-kafka:9092}"
+PARTITIONS="${TOPIC_PARTITIONS:-6}"
+KT=/opt/kafka/bin/kafka-topics.sh
+
+create() {
+  local topic="$1"; shift
+  "$KT" --bootstrap-server "$BOOTSTRAP" --create --if-not-exists \
+        --topic "$topic" --partitions "$PARTITIONS" --replication-factor 1 "$@"
+}
+
+for t in raw.weather raw.air_quality raw.flood raw.quake raw.traffic; do
+  create "$t" --config retention.ms=-1 --config compression.type=lz4
+done
+
+create clean.observations --config retention.ms=-1 --config compression.type=lz4
+
+echo "topics:"
+"$KT" --bootstrap-server "$BOOTSTRAP" --list

@@ -1,0 +1,33 @@
+# Monitored locations. Chosen to mix flood-prone deltas, megacities with bad air, and hazard zones.
+# Open-Meteo snaps coordinates to its model grid; the grid cell centre is what gets stored.
+cities:
+  - { id: hcmc,         name: "Ho Chi Minh City", country: VN, lat: 10.8231,  lon: 106.6297 }
+  - { id: hanoi,        name: "Hanoi",            country: VN, lat: 21.0285,  lon: 105.8542 }
+  - { id: bangkok,      name: "Bangkok",          country: TH, lat: 13.7563,  lon: 100.5018 }
+  - { id: jakarta,      name: "Jakarta",          country: ID, lat: -6.2088,  lon: 106.8456 }
+  - { id: manila,       name: "Manila",           country: PH, lat: 14.5995,  lon: 120.9842 }
+  - { id: dhaka,        name: "Dhaka",            country: BD, lat: 23.8103,  lon: 90.4125 }
+  - { id: mumbai,       name: "Mumbai",           country: IN, lat: 19.0760,  lon: 72.8777 }
+  - { id: delhi,        name: "Delhi",            country: IN, lat: 28.6139,  lon: 77.2090 }
+  - { id: kolkata,      name: "Kolkata",          country: IN, lat: 22.5726,  lon: 88.3639 }
+  - { id: karachi,      name: "Karachi",          country: PK, lat: 24.8607,  lon: 67.0011 }
+  - { id: beijing,      name: "Beijing",          country: CN, lat: 39.9042,  lon: 116.4074 }
+  - { id: shanghai,     name: "Shanghai",         country: CN, lat: 31.2304,  lon: 121.4737 }
+  - { id: tokyo,        name: "Tokyo",            country: JP, lat: 35.6762,  lon: 139.6503 }
+  - { id: seoul,        name: "Seoul",            country: KR, lat: 37.5665,  lon: 126.9780 }
+  - { id: singapore,    name: "Singapore",        country: SG, lat: 1.3521,   lon: 103.8198 }
+  - { id: sydney,       name: "Sydney",           country: AU, lat: -33.8688, lon: 151.2093 }
+  - { id: london,       name: "London",           country: GB, lat: 51.5074,  lon: -0.1278 }
+  - { id: paris,        name: "Paris",            country: FR, lat: 48.8566,  lon: 2.3522 }
+  - { id: rotterdam,    name: "Rotterdam",        country: NL, lat: 51.9244,  lon: 4.4777 }
+  - { id: venice,       name: "Venice",           country: IT, lat: 45.4408,  lon: 12.3155 }
+  - { id: new_york,     name: "New York",         country: US, lat: 40.7128,  lon: -74.0060 }
+  - { id: houston,      name: "Houston",          country: US, lat: 29.7604,  lon: -95.3698 }
+  - { id: miami,        name: "Miami",            country: US, lat: 25.7617,  lon: -80.1918 }
+  - { id: new_orleans,  name: "New Orleans",      country: US, lat: 29.9511,  lon: -90.0715 }
+  - { id: los_angeles,  name: "Los Angeles",      country: US, lat: 34.0522,  lon: -118.2437 }
+  - { id: mexico_city,  name: "Mexico City",      country: MX, lat: 19.4326,  lon: -99.1332 }
+  - { id: sao_paulo,    name: "Sao Paulo",        country: BR, lat: -23.5505, lon: -46.6333 }
+  - { id: lagos,        name: "Lagos",            country: NG, lat: 6.5244,   lon: 3.3792 }
+  - { id: cairo,        name: "Cairo",            country: EG, lat: 30.0444,  lon: 31.2357 }
+  - { id: nairobi,      name: "Nairobi",          country: KE, lat: -1.2921,  lon: 36.8219 }

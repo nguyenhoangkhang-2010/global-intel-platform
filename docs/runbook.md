@@ -1,0 +1,110 @@
+# Runbook
+
+All commands are PowerShell, run from the repository root.
+
+## Start / stop
+
+```powershell
+docker compose up -d --build          # everything
+docker compose down                   # stop, keep data (named volumes)
+docker compose down -v                # stop and DELETE all data
+```
+
+The Flink jobs are submitted by the one-shot `flink-submit` container. A session cluster without
+HA forgets its jobs when the JobManager restarts, so after any JobManager restart (or a Docker
+restart) run:
+
+```powershell
+docker compose up -d --force-recreate flink-submit
+```
+
+`submit.sh` skips jobs that are already running, so this is always safe. Consumer groups remember
+their offsets, so a resubmitted job resumes where it stopped.
+
+## Load real history (backfill)
+
+```powershell
+# 30 cities x 365 days, ~5 M observations, ~2 minutes (API-bound, ~5 k raw records/s)
+docker compose run --rm ingest backfill --sources weather,air,flood,quake --days 365 --cities 30
+# a specific window
+docker compose run --rm ingest backfill --start 2025-01-01 --end 2025-03-31 --cities 10
+```
+
+Notes:
+- Open-Meteo's free tier throttles (HTTP 429). The client backs off automatically; a one-year,
+  30-city load uses roughly 1.6 k weighted calls of the 5 k/hour budget.
+- The ERA5 weather archive lags real time by ~5 days, so the newest days are skipped for `weather`.
+- Backfill is idempotent: loading a window twice changes nothing (deterministic `obs_id`, upserts).
+- Events are emitted in event-time order across all cities in each 30-day window so consumers see
+  realistic ordering.
+
+## Replay / rebuild a sink from Kafka
+
+`raw.*` and `clean.observations` have infinite retention, so any sink can be rebuilt from the log:
+
+```powershell
+# Example: rebuild the Iceberg lake with a new table layout
+$jid = ((Invoke-RestMethod http://localhost:8081/jobs/overview).jobs | ? name -eq 'gip-lake').jid
+Invoke-RestMethod -Method Patch "http://localhost:8081/jobs/$jid?mode=cancel"
+./scripts/lake.ps1 drop_lake_table
+# remove the orphaned data files from object storage (DROP TABLE does not purge)
+docker run --rm --network gip_default -e AWS_ACCESS_KEY_ID=gipaccess -e AWS_SECRET_ACCESS_KEY=gipsecret `
+  -e AWS_DEFAULT_REGION=us-east-1 amazon/aws-cli --endpoint-url http://s3:8333 `
+  s3 rm s3://lakehouse/warehouse/gip/observations --recursive
+# a NEW consumer group reads from the beginning of the log
+$env:GROUP_SUFFIX = '-rebuild1'; $env:STARTUP_MODE = 'earliest-offset'
+docker compose up -d --force-recreate flink-submit
+Remove-Item Env:GROUP_SUFFIX, Env:STARTUP_MODE
+```
+
+To re-run the whole pipeline from raw (for example after fixing a normalization rule), cancel
+`gip-normalize` and `gip-serve`, resubmit with a new `GROUP_SUFFIX` and `earliest-offset`. Sinks are
+idempotent, so previously written rows are overwritten, not duplicated.
+
+## Bulk loads and event-time windows
+
+Flink's hourly windows (`obs_1h`) drop events that arrive behind the watermark. A bulk replay
+interleaves Kafka partitions that are months apart in event time, so most events are "late":
+a 30-day replay produced 60 windows instead of ~30,000. Use the continuous aggregate `obs_hourly`
+(always complete) for analysis. If `obs_1h` must be complete after a replay, resubmit `gip-serve`
+with `WATERMARK_DELAY_HOURS=720`.
+
+## Fault-tolerance experiment
+
+```powershell
+./scripts/chaos-kill-taskmanager.ps1       # SIGKILL the TaskManager while data is flowing
+./scripts/verify-consistency.ps1           # Postgres and Iceberg must hold identical data
+```
+
+`docker kill` does not trigger Docker's restart policy, so the script plays the orchestrator and
+restarts the container after `-RestartDelaySeconds` (default 5). Reported recovery time includes it.
+
+## Useful queries
+
+```powershell
+docker exec -it gip-postgres-1 psql -U gip -d gip
+```
+
+```sql
+-- Why were records rejected?
+SELECT reason, count(*) FROM dq_rejects GROUP BY 1 ORDER BY 2 DESC;
+-- Everything within 300 km of Dhaka in the last 24h, any domain (PostGIS)
+SELECT domain, metric, count(*) FROM observations
+WHERE event_time > now() - interval '24 hours'
+  AND ST_DWithin(geom, ST_SetSRID(ST_MakePoint(90.41, 23.81), 4326)::geography, 300000)
+GROUP BY 1, 2;
+-- Source-to-database latency for live data
+SELECT percentile_cont(ARRAY[0.5, 0.95]) WITHIN GROUP (ORDER BY extract(epoch FROM processed_at - ingest_time))
+FROM observations WHERE processed_at > now() - interval '30 minutes';
+```
+
+## Troubleshooting (all of these happened while building this)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Job stuck `INITIALIZING` / TaskManager "could not resolve ResourceManager" | the official entrypoint rewrites `jobmanager.rpc.address` with the container id | `JOB_MANAGER_RPC_ADDRESS` is set in `docker-compose.yml` |
+| `InaccessibleObjectException ... java.util` in Iceberg writer | custom `env.java.opts.all` replaced Flink's Java 17 `--add-opens` list | the list is restored in `flink/config.yaml` |
+| `NoResourceAvailableException`, or an ad-hoc batch query hangs | all task slots taken by streaming jobs | `taskmanager.numberOfTaskSlots` is 8; keep spare slots for queries |
+| `OutOfMemoryError: Java heap space` in the Iceberg writer on a long backfill | daily partitions x 128 MB Parquet row groups = hundreds of open writers | monthly partitions + 4 MB row groups (`30_lake.sql`) |
+| `s3-init` fails on second `up` | `create-bucket` is not idempotent | script checks `head-bucket` first |
+| Port already allocated | another project owns 3000/9090 | Grafana is on 3001, Prometheus on 9095 |
