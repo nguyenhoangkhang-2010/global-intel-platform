@@ -76,6 +76,35 @@ CREATE TABLE raw_traffic (
   'format' = 'json', 'json.ignore-parse-errors' = 'true'
 );
 
+-- UK Environment Agency river gauges: one JSON record per gauge reading.
+CREATE TABLE raw_river_level (
+  `_source` STRING, `_ingested_at` BIGINT,
+  station_ref STRING, label STRING, river STRING, town STRING,
+  lat DOUBLE, lon DOUBLE,
+  `dateTime` STRING, `value` DOUBLE, unit STRING, measure STRING
+) WITH (
+  'connector' = 'kafka', 'topic' = 'raw.river_level',
+  'properties.bootstrap.servers' = 'kafka:9092',
+  'properties.group.id' = 'gip-normalize-river-level${GROUP_SUFFIX}',
+  'scan.startup.mode' = '${STARTUP_MODE}', 'properties.auto.offset.reset' = 'earliest',
+  'format' = 'json', 'json.ignore-parse-errors' = 'true'
+);
+
+-- UK Environment Agency official flood warnings (severityLevel 1 = severe ... 4 = no longer in force).
+CREATE TABLE raw_flood_warning (
+  `_source` STRING, `_ingested_at` BIGINT,
+  floodAreaID STRING, description STRING, severity STRING, severityLevel INT,
+  riverOrSea STRING, county STRING, isTidal BOOLEAN,
+  timeSeverityChanged STRING, timeRaised STRING,
+  lat DOUBLE, lon DOUBLE
+) WITH (
+  'connector' = 'kafka', 'topic' = 'raw.flood_warning',
+  'properties.bootstrap.servers' = 'kafka:9092',
+  'properties.group.id' = 'gip-normalize-flood-warning${GROUP_SUFFIX}',
+  'scan.startup.mode' = '${STARTUP_MODE}', 'properties.auto.offset.reset' = 'earliest',
+  'format' = 'json', 'json.ignore-parse-errors' = 'true'
+);
+
 -- ---------------------------------------------------------------- sinks
 CREATE TABLE clean_observations (
   obs_id STRING, source STRING, domain STRING, station_id STRING, metric STRING,
@@ -182,6 +211,36 @@ SELECT
   CAST(TO_TIMESTAMP_LTZ(t.`_ingested_at`, 3) AS TIMESTAMP(3)) AS ingest_time
 FROM raw_traffic AS t;
 
+-- Real gauge readings. station_id gets an 'ea:' prefix so it can never collide with a city id.
+CREATE TEMPORARY VIEW river_level_long AS
+SELECT
+  CAST('uk-ea' AS STRING) AS source, CAST('flood' AS STRING) AS domain,
+  CONCAT('ea:', r.station_ref) AS station_id, r.lat AS lat, r.lon AS lon,
+  CAST('river_level' AS STRING) AS metric, r.`value` AS `value`, r.unit AS unit,
+  TO_TIMESTAMP(REPLACE(REPLACE(r.`dateTime`, 'T', ' '), 'Z', '')) AS event_time,
+  CAST(TO_TIMESTAMP_LTZ(r.`_ingested_at`, 3) AS TIMESTAMP(3)) AS ingest_time
+FROM raw_river_level AS r;
+
+-- Warning severity on a 1..4 scale where a HIGHER number is WORSE (the API's own levels run the
+-- other way round: 1 = severe). 1 = warning no longer in force. event_time is when the severity
+-- last changed, so a warning that persists is deduplicated and a change in severity is a new row.
+CREATE TEMPORARY VIEW flood_warning_long AS
+SELECT
+  CAST('uk-ea' AS STRING) AS source, CAST('flood' AS STRING) AS domain,
+  CONCAT('ea:', w.floodAreaID) AS station_id, w.lat AS lat, w.lon AS lon,
+  CAST('flood_warning_level' AS STRING) AS metric,
+  CASE w.severityLevel
+    WHEN 1 THEN 4.0
+    WHEN 2 THEN 3.0
+    WHEN 3 THEN 2.0
+    WHEN 4 THEN 1.0
+    ELSE CAST(NULL AS DOUBLE)
+  END AS `value`,
+  CAST('ordinal' AS STRING) AS unit,
+  TO_TIMESTAMP(REPLACE(REPLACE(w.timeSeverityChanged, 'T', ' '), 'Z', '')) AS event_time,
+  CAST(TO_TIMESTAMP_LTZ(w.`_ingested_at`, 3) AS TIMESTAMP(3)) AS ingest_time
+FROM raw_flood_warning AS w;
+
 CREATE TEMPORARY VIEW obs_union AS
 SELECT source, domain, station_id, lat, lon, metric, `value`, unit, event_time, ingest_time FROM weather_long
 UNION ALL
@@ -191,7 +250,11 @@ SELECT source, domain, station_id, lat, lon, metric, `value`, unit, event_time, 
 UNION ALL
 SELECT source, domain, station_id, lat, lon, metric, `value`, unit, event_time, ingest_time FROM quake_long
 UNION ALL
-SELECT source, domain, station_id, lat, lon, metric, `value`, unit, event_time, ingest_time FROM traffic_long;
+SELECT source, domain, station_id, lat, lon, metric, `value`, unit, event_time, ingest_time FROM traffic_long
+UNION ALL
+SELECT source, domain, station_id, lat, lon, metric, `value`, unit, event_time, ingest_time FROM river_level_long
+UNION ALL
+SELECT source, domain, station_id, lat, lon, metric, `value`, unit, event_time, ingest_time FROM flood_warning_long;
 
 -- ---------------------------------------------------------------- data quality
 -- A record is either clean (reason IS NULL) or rejected with the FIRST rule it violates.
@@ -217,6 +280,9 @@ SELECT
                                      AND (`value` < 0   OR `value` > 2000))
       OR (metric = 'aqi_us'          AND (`value` < 0   OR `value` > 1000))
       OR (metric = 'river_discharge' AND (`value` < 0   OR `value` > 1000000))
+      OR (metric = 'river_level'     AND (`value` < -100 OR `value` > 1500))
+      OR (metric = 'flood_warning_level'
+                                     AND (`value` < 1   OR `value` > 4))
       OR (metric = 'quake_magnitude' AND (`value` < -2  OR `value` > 10))
       OR (metric = 'quake_depth'     AND (`value` < -5  OR `value` > 800))
       OR (metric = 'road_disruption_severity'

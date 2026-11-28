@@ -72,6 +72,8 @@ services:
     environment:
       KAFKA_BOOTSTRAP: kafka:9092
       GIP_CITIES: /app/config/cities.yaml
+      GIP_UKFLOOD_CONFIG: /app/config/uk_flood.yaml
+      GIP_UKEA_SCOPE: ${GIP_UKEA_SCOPE:-}
     volumes:
       - ./config:/app/config:ro
     command: ["live"]

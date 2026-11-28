@@ -20,6 +20,8 @@ TOPICS = {
     "flood": "raw.flood",
     "quake": "raw.quake",
     "traffic": "raw.traffic",
+    "river_level": "raw.river_level",
+    "flood_warning": "raw.flood_warning",
 }
 
 

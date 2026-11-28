@@ -10,7 +10,7 @@ import os
 import time
 from typing import Callable, Iterable
 
-from . import sources
+from . import sources, ukea
 from .common import TOPICS, Http, KafkaOut, load_cities, now_ms
 
 log = logging.getLogger("gip")
@@ -34,13 +34,19 @@ def run_live() -> None:
         "flood": int(os.environ.get("GIP_INTERVAL_FLOOD", 3600)),
         "quake": int(os.environ.get("GIP_INTERVAL_QUAKE", 60)),
         "traffic": int(os.environ.get("GIP_INTERVAL_TRAFFIC", 300)),
+        "river_level": int(os.environ.get("GIP_INTERVAL_RIVER_LEVEL", 900)),
+        "flood_warning": int(os.environ.get("GIP_INTERVAL_FLOOD_WARNING", 300)),
     }
+    gauges = ukea.GaugeCache(http)
+    warning_areas: dict = {}
     fetch: dict[str, Callable[[], Iterable[sources.Record]]] = {
         "weather": lambda: sources.weather_live(http, cities),
         "air": lambda: sources.air_live(http, cities),
         "flood": lambda: sources.flood_live(http, cities),
         "quake": lambda: sources.quake_live(http, "all_hour"),
         "traffic": lambda: sources.traffic_live(http),
+        "river_level": lambda: ukea.river_levels_live(http, gauges.get()),
+        "flood_warning": lambda: ukea.flood_warnings_live(http, warning_areas),
     }
     # Warm start: the last 24h of earthquakes, so a fresh stack has hazard data immediately.
     log.info("warm start: %d quakes", _emit(out, TOPICS["quake"], sources.quake_live(http, "all_day")))
@@ -68,6 +74,7 @@ def run_backfill(args: argparse.Namespace) -> None:
     http, out = Http(), KafkaOut(args.bootstrap)
     cities = load_cities(limit=args.cities)
     wanted = [s.strip() for s in args.sources.split(",") if s.strip()]
+    gauges = ukea.GaugeCache(http) if "river_level" in wanted else None
 
     today = dt.date.today()
     end = dt.date.fromisoformat(args.end) if args.end else today - dt.timedelta(days=1)
@@ -93,8 +100,10 @@ def run_backfill(args: argparse.Namespace) -> None:
                 recs = list(sources.flood_history(http, cities, cursor, w_end))
             elif name == "quake":
                 recs = list(sources.quake_history(http, cursor, w_end))
+            elif name == "river_level":  # the EA API keeps only ~30 days of readings
+                recs = list(ukea.river_levels_history(http, gauges.get(), cursor, w_end))
             else:
-                raise SystemExit(f"unknown source {name!r} (weather, air, flood, quake)")
+                raise SystemExit(f"unknown source {name!r} (weather, air, flood, quake, river_level)")
             # Emit in event-time order across ALL cities, so consumers see realistic ordering.
             recs.sort(key=lambda r: r[2] or 0)
             total += _emit(out, TOPICS[name], recs)
