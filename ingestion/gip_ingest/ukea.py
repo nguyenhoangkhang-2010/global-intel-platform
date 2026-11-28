@@ -14,7 +14,8 @@ import datetime as dt
 import logging
 import os
 import time
-from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, replace
 from typing import Any, Iterator
 from urllib.parse import quote
 
@@ -39,6 +40,13 @@ class Gauge:
     lat: float
     lon: float
     unit: str | None
+    # Reference data from the station's stageScale, used to put readings on a common scale:
+    datum: float | None = None  # mAOD height of the gauge zero (turns an mASD reading into mAOD)
+    typical_low: float | None = None  # bottom of the typical range, in the reading's own units
+    typical_high: float | None = None
+
+
+MAX_STAGE_SCALE_LOOKUPS = 500  # one request per gauge; skip for "all England" (~4,100 gauges)
 
 
 def _last(url: str) -> str:
@@ -104,7 +112,34 @@ def load_gauges(http: Http, rivers: list[str] | None) -> dict[str, Gauge]:
                 unit=measure.get("unitName"),
             )
     log.info("uk-ea: %d river-level gauges in scope (%s)", len(gauges), "all England" if not rivers else f"{len(rivers)} rivers")
-    return gauges
+    return _with_reference(http, gauges)
+
+
+def _stage_scale(http: Http, station_ref: str) -> dict:
+    try:
+        items = http.get_json(f"{BASE}/id/stations/{station_ref}/stageScale")["items"]
+        return items[0] if isinstance(items, list) else items
+    except Exception as exc:  # noqa: BLE001 - a missing scale only disables the derived metrics
+        log.warning("uk-ea: no stageScale for station %s (%s)", station_ref, exc)
+        return {}
+
+
+def _with_reference(http: Http, gauges: dict[str, Gauge]) -> dict[str, Gauge]:
+    """Attach datum and typical range from each station's stageScale (a few requests, in parallel)."""
+    if len(gauges) > MAX_STAGE_SCALE_LOOKUPS:
+        log.warning("uk-ea: %d gauges is too many for per-station reference lookups; "
+                    "relative and mAOD levels are disabled", len(gauges))
+        return gauges
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        scales = list(pool.map(lambda g: _stage_scale(http, g.station_ref), gauges.values()))
+    enriched = {
+        mid: replace(g, datum=_num(s.get("datum")), typical_low=_num(s.get("typicalRangeLow")),
+                     typical_high=_num(s.get("typicalRangeHigh")))
+        for (mid, g), s in zip(gauges.items(), scales)
+    }
+    log.info("uk-ea: reference ranges for %d of %d gauges",
+             sum(g.typical_high is not None for g in enriched.values()), len(enriched))
+    return enriched
 
 
 class GaugeCache:
@@ -136,6 +171,9 @@ def _reading(gauge: Gauge, date_time: str, value: float | None) -> dict:
         "value": value,
         "unit": gauge.unit,
         "measure": gauge.measure,
+        "datum": gauge.datum,
+        "typicalRangeLow": gauge.typical_low,
+        "typicalRangeHigh": gauge.typical_high,
     }
 
 

@@ -76,6 +76,9 @@ Everything the demo claims can be re-run:
 | UK Environment Agency river levels | **real gauges**, 15-min readings, JSON-LD (one-element lists collapse to objects), several measures per station on different datums (mAOD, mASD, downstream), some measures publish nothing, value sometimes a list |
 | UK Environment Agency flood warnings | official warnings, severity scale runs backwards (1 = severe), position needs a second lookup per flood area |
 
+| USGS stream gauges (NWIS) | **real gauges**, ft3/s and ft in US customary units, local-time stamps with a UTC offset, `-999999` marks a gap, daily percentile statistics from a second service |
+| NOAA CO-OPS tide gauges | **real sensors**, 6-minute water level, numbers sent as JSON *strings*, stamps already in GMT, tidal range from a metadata API |
+
 Note: air quality and Open-Meteo river discharge are **model analyses** (CAMS / GloFAS) sampled at
 city coordinates, not ground sensors. The Environment Agency gauges are real measurements; they
 cover 10 London-area rivers (126 gauges) by default and all of England with `GIP_UKEA_SCOPE=all`.
@@ -89,6 +92,13 @@ Data © Open-Meteo (CC BY 4.0), USGS (public domain), Transport for London and E
   replaying, not by repairing data.
 - **Canonical long schema** `(source, domain, station_id, lat, lon, metric, value, unit, event_time)`
   makes five very different feeds queryable together; PostGIS adds the spatial dimension.
+- **Water levels share a common scale.** Every gauge measures against its own datum (Sacramento
+  reads 31.6 m, the Potomac 1.2 m), so raw levels cannot be compared and no single global datum
+  exists (the UK uses mAOD, the US NAVD88). Each reading is therefore also emitted as a unit-free
+  `*_relative` metric, its position within the station's own normal range: `river_level_relative`
+  (UK Environment Agency typical range), `river_discharge_relative` (USGS 10th to 90th daily
+  percentile), `tide_level_relative` (level over the tidal range). 0 is the bottom of normal, 1 the
+  top, above 1 is abnormally high. UK stations also get `river_level_aod`, height above ordnance datum.
 - **Deterministic `obs_id`** (`source|station|metric|event_time`) makes every sink an idempotent
   upsert. Duplicates are absorbed twice (Flink keyed state, then the primary key) and replays
   converge to the same state: effectively-once without paying for transactional Kafka sinks.

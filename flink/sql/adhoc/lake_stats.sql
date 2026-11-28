@@ -1,5 +1,9 @@
 -- Ad-hoc batch query against the Iceberg lake. Run with:  scripts/lake.ps1 lake_stats
 SET 'execution.runtime-mode' = 'batch';
+-- By default the Iceberg source infers one task per data file (100 of them on this lake), which ran
+-- the shared TaskManager out of heap and starved the streaming jobs. Use the fixed parallelism.
+SET 'table.exec.iceberg.infer-source-parallelism' = 'false';
+SET 'parallelism.default' = '2';
 SET 'sql-client.execution.result-mode' = 'tableau';
 
 CREATE CATALOG lake WITH (

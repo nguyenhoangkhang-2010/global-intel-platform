@@ -22,6 +22,8 @@ TOPICS = {
     "traffic": "raw.traffic",
     "river_level": "raw.river_level",
     "flood_warning": "raw.flood_warning",
+    "usgs_water": "raw.usgs_water",
+    "tide_level": "raw.tide_level",
 }
 
 
@@ -62,6 +64,12 @@ class Http:
         )
 
     def get_json(self, url: str, params: dict | None = None, retries: int = 6) -> Any:
+        return self._get(url, params, retries, lambda r: r.json())
+
+    def get_text(self, url: str, params: dict | None = None, retries: int = 6) -> str:
+        return self._get(url, params, retries, lambda r: r.text)
+
+    def _get(self, url: str, params: dict | None, retries: int, parse) -> Any:  # noqa: ANN001
         delay = 2.0
         for attempt in range(1, retries + 1):
             try:
@@ -73,7 +81,7 @@ class Http:
                     time.sleep(wait)
                     continue
                 resp.raise_for_status()
-                return resp.json()
+                return parse(resp)
             except (httpx.HTTPError, ValueError) as exc:
                 if attempt == retries:
                     raise

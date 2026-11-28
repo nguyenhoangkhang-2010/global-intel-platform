@@ -72,6 +72,31 @@ def test_load_gauges_keeps_one_series_per_station_and_skips_unusable_ones():
     assert gauges["B-level-stage-i-15_min-mAOD"].unit == "mAOD"
 
 
+def test_load_gauges_attaches_datum_and_typical_range_from_the_stage_scale():
+    http = RoutedHttp({
+        "/data/readings?latest": latest("A-level-stage-i-15_min-mASD"),
+        "riverName=River%20Thames": {"items": [station("A", measures=[measure("A-level-stage-i-15_min-mASD", "mASD")])]},
+        "/id/stations/A/stageScale": {"items": {"datum": 93.688, "typicalRangeLow": 0, "typicalRangeHigh": 0.99}},
+    })
+    (gauge,) = ukea.load_gauges(http, ["River Thames"]).values()
+    assert (gauge.datum, gauge.typical_low, gauge.typical_high) == (93.688, 0.0, 0.99)
+
+
+def test_a_missing_stage_scale_leaves_the_gauge_usable_without_reference_data():
+    http = RoutedHttp({
+        "/data/readings?latest": latest("A-m"),
+        "riverName=River%20Thames": {"items": [station("A", measures=[measure("A-m")])]},
+    })  # no stageScale route: the lookup fails and must not drop the gauge
+    (gauge,) = ukea.load_gauges(http, ["River Thames"]).values()
+    assert gauge.datum is None and gauge.typical_high is None
+
+
+def test_reading_carries_the_reference_fields_the_flink_job_needs():
+    gauge = ukea.Gauge("A-m", "A", "Alpha", None, None, 51.0, -0.1, "mASD", 93.688, 0.0, 0.99)
+    rec = ukea._reading(gauge, "2026-11-28T13:45:00Z", 0.5)
+    assert (rec["datum"], rec["typicalRangeLow"], rec["typicalRangeHigh"]) == (93.688, 0.0, 0.99)
+
+
 def test_load_gauges_all_england_uses_one_unfiltered_request():
     http = RoutedHttp({"/data/readings?latest": latest("A-m"), "/id/stations?parameter=level&_limit=10000": {"items": [station("A", measures=[measure("A-m")])]}})
     assert list(ukea.load_gauges(http, None))
