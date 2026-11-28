@@ -61,6 +61,37 @@ Things to know when reading this data:
 - **Warning severity is re-scaled** to `flood_warning_level`: 4 = severe warning, 3 = warning,
   2 = alert, 1 = no longer in force. The API's own `severityLevel` runs the other way.
 
+## USGS and NOAA gauges
+
+Live: `usgs_water` every 15 minutes (18 sites in `config/us_gauges.yaml`), `tide_level` every
+6 minutes (10 stations in `config/tide_gauges.yaml`).
+
+```powershell
+docker compose run --rm ingest backfill --sources usgs_water,tide_level --days 28 --end 2026-11-27
+```
+
+- USGS serves up to 120 days of history per request, NOAA at most 31 days of 6-minute data
+  (keep `--window-days` at 31 or less).
+- The USGS statistics service rejects more than 10 sites per request with HTTP 400; the connector
+  batches them.
+- USGS marks gaps with `-999999`. The connector turns that into a null, so the reading is rejected
+  visibly as `null_value`, not stored as a river 304 km deep.
+- Water-level metrics: `river_level` (metres, each gauge's own datum), `river_discharge` (m3/s),
+  `tide_level` (m above MLLW) and the unit-free `*_relative` family (position within the station's
+  normal range). USGS publishes percentiles for discharge only, so gage height has no relative form.
+- **Discharge can be negative.** At tidal gauges the flow reverses when the tide comes in:
+  Sacramento at Freeport reads down to -23 m3/s. A data-quality rule requiring discharge >= 0
+  rejected those 11 real readings; the lower bound is now -50,000 m3/s.
+- **Sensors glitch.** UK station 2609TH, normally about 0.27 m, once reported -21.8 m and then
+  305.1 m. The raw spike passes the loose absolute range check for `river_level`; it was caught
+  indirectly because its relative value (1,338) fell outside the `*_relative` bounds, and the
+  z-score detector flagged the +305 m reading (z = 6.9) but not the -21.8 m one. The unflagged
+  raw readings stay in `observations`. Quarantining every metric of a reading whose derived value
+  is implausible is a known gap (see roadmap).
+- Changing a SQL file does not affect a running job: cancel `gip-normalize` and rerun
+  `docker compose up -d --force-recreate flink-submit`. Readings already in Kafka that predate a new
+  field simply lack the derived metric; rerun the backfill to add it for history.
+
 ## Replay / rebuild a sink from Kafka
 
 `raw.*` and `clean.observations` have infinite retention, so any sink can be rebuilt from the log:
@@ -129,5 +160,6 @@ FROM observations WHERE processed_at > now() - interval '30 minutes';
 | `InaccessibleObjectException ... java.util` in Iceberg writer | custom `env.java.opts.all` replaced Flink's Java 17 `--add-opens` list | the list is restored in `flink/config.yaml` |
 | `NoResourceAvailableException`, or an ad-hoc batch query hangs | all task slots taken by streaming jobs | `taskmanager.numberOfTaskSlots` is 8; keep spare slots for queries |
 | `OutOfMemoryError: Java heap space` in the Iceberg writer on a long backfill | daily partitions x 128 MB Parquet row groups = hundreds of open writers | monthly partitions + 4 MB row groups (`30_lake.sql`) |
+| An ad-hoc Iceberg query kills the TaskManager and every streaming job restarts | the Iceberg source infers one task per data file (100 on this lake), exhausting the heap shared with the streaming jobs | `flink/sql/adhoc` queries set `table.exec.iceberg.infer-source-parallelism` to false; jobs recover from their checkpoints. The real fix is fewer, larger files (lake maintenance) |
 | `s3-init` fails on second `up` | `create-bucket` is not idempotent | script checks `head-bucket` first |
 | Port already allocated | another project owns 3000/9090 | Grafana is on 3001, Prometheus on 9095 |

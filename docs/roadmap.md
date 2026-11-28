@@ -15,6 +15,7 @@ runs in `docker-compose.yml` today.
 | Orchestration: Airflow | not built | DAGs for: backfill windows, lake compaction + snapshot expiry, dbt runs, consistency check |
 | Transformation: dbt | not built | `mart_flood_risk` (24 h rain + discharge anomaly + nearby TfL disruptions via `ST_DWithin`), `dim_station` |
 | Governance: data quality | **partly** | in-stream rules + `dq_rejects`; no declarative suite (Great Expectations / dbt tests) yet |
+| Data quality: reading-level quarantine | not built | when a derived metric is implausible (relative level 1,338), reject every metric of that reading, not only the derived one; add a stale-sensor freshness rule |
 | Governance: lineage | not built | OpenLineage emitters for Flink and Airflow, Marquez UI |
 | Visualization: Grafana | **done** | maps, time series, DQ, Flink throughput and lag |
 | Visualization: Superset | not built | exploration over the Iceberg lake (Trino or DuckDB) |
@@ -32,7 +33,7 @@ runs in `docker-compose.yml` today.
 | USGS earthquakes | disaster | done |
 | TfL road disruptions | traffic, urban infrastructure (London only) | done |
 | UK Environment Agency (river levels, flood warnings) | flood, real sensors, official warnings | **done** |
-| USGS Water Services, NOAA CO-OPS | flood, real gauges and tide gauges | planned (`feat/source-river-tide-gauges`) |
+| USGS Water Services, NOAA CO-OPS | flood, real gauges and tide gauges, common water-level scale | **done** |
 | GDACS, NASA EONET | disaster alerts, satellite-derived events | planned (`feat/source-disasters`) |
 | OpenAQ | real air-quality sensors | optional, needs a free API key |
 | NASA FIRMS, NYC and Chicago open data, OSM Overpass | fires, traffic, infrastructure | could not be reached from the dev machine; unverified |

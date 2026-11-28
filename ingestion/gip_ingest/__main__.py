@@ -10,7 +10,7 @@ import os
 import time
 from typing import Callable, Iterable
 
-from . import sources, ukea
+from . import noaa_tides, sources, ukea, usgs_water
 from .common import TOPICS, Http, KafkaOut, load_cities, now_ms
 
 log = logging.getLogger("gip")
@@ -36,9 +36,15 @@ def run_live() -> None:
         "traffic": int(os.environ.get("GIP_INTERVAL_TRAFFIC", 300)),
         "river_level": int(os.environ.get("GIP_INTERVAL_RIVER_LEVEL", 900)),
         "flood_warning": int(os.environ.get("GIP_INTERVAL_FLOOD_WARNING", 300)),
+        "usgs_water": int(os.environ.get("GIP_INTERVAL_USGS_WATER", 900)),
+        "tide_level": int(os.environ.get("GIP_INTERVAL_TIDE_LEVEL", 360)),
     }
     gauges = ukea.GaugeCache(http)
     warning_areas: dict = {}
+    usgs_sites = usgs_water.load_sites()
+    usgs_reference = usgs_water.ReferenceCache(http, usgs_sites)
+    tide_stations = noaa_tides.load_stations()
+    tide_ranges = noaa_tides.TidalRanges(http)
     fetch: dict[str, Callable[[], Iterable[sources.Record]]] = {
         "weather": lambda: sources.weather_live(http, cities),
         "air": lambda: sources.air_live(http, cities),
@@ -47,6 +53,8 @@ def run_live() -> None:
         "traffic": lambda: sources.traffic_live(http),
         "river_level": lambda: ukea.river_levels_live(http, gauges.get()),
         "flood_warning": lambda: ukea.flood_warnings_live(http, warning_areas),
+        "usgs_water": lambda: usgs_water.water_live(http, usgs_sites, usgs_reference.get()),
+        "tide_level": lambda: noaa_tides.tides_live(http, tide_stations, tide_ranges),
     }
     # Warm start: the last 24h of earthquakes, so a fresh stack has hazard data immediately.
     log.info("warm start: %d quakes", _emit(out, TOPICS["quake"], sources.quake_live(http, "all_day")))
@@ -75,6 +83,10 @@ def run_backfill(args: argparse.Namespace) -> None:
     cities = load_cities(limit=args.cities)
     wanted = [s.strip() for s in args.sources.split(",") if s.strip()]
     gauges = ukea.GaugeCache(http) if "river_level" in wanted else None
+    usgs_sites = usgs_water.load_sites() if "usgs_water" in wanted else []
+    usgs_reference = usgs_water.ReferenceCache(http, usgs_sites)
+    tide_stations = noaa_tides.load_stations() if "tide_level" in wanted else []
+    tide_ranges = noaa_tides.TidalRanges(http)
 
     today = dt.date.today()
     end = dt.date.fromisoformat(args.end) if args.end else today - dt.timedelta(days=1)
@@ -102,8 +114,12 @@ def run_backfill(args: argparse.Namespace) -> None:
                 recs = list(sources.quake_history(http, cursor, w_end))
             elif name == "river_level":  # the EA API keeps only ~30 days of readings
                 recs = list(ukea.river_levels_history(http, gauges.get(), cursor, w_end))
+            elif name == "usgs_water":  # NWIS serves up to 120 days per request
+                recs = list(usgs_water.water_history(http, usgs_sites, usgs_reference.get(), cursor, w_end))
+            elif name == "tide_level":  # NOAA allows at most 31 days of 6-minute data per request
+                recs = list(noaa_tides.tides_history(http, tide_stations, tide_ranges, cursor, w_end))
             else:
-                raise SystemExit(f"unknown source {name!r} (weather, air, flood, quake, river_level)")
+                raise SystemExit(f"unknown source {name!r} (weather, air, flood, quake, river_level, usgs_water, tide_level)")
             # Emit in event-time order across ALL cities, so consumers see realistic ordering.
             recs.sort(key=lambda r: r[2] or 0)
             total += _emit(out, TOPICS[name], recs)
