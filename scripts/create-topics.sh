@@ -14,7 +14,7 @@ create() {
         --topic "$topic" --partitions "$PARTITIONS" --replication-factor 1 "$@"
 }
 
-for t in raw.weather raw.air_quality raw.flood raw.quake raw.traffic; do
+for t in raw.weather raw.air_quality raw.flood raw.quake raw.traffic raw.river_level raw.flood_warning; do
   create "$t" --config retention.ms=-1 --config compression.type=lz4
 done
 

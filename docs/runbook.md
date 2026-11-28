@@ -38,6 +38,29 @@ Notes:
 - Events are emitted in event-time order across all cities in each 30-day window so consumers see
   realistic ordering.
 
+## UK Environment Agency source
+
+Live: the `ingest` service polls river levels every 15 minutes and flood warnings every 5 minutes.
+Scope is `config/uk_flood.yaml` (10 London-area rivers, 126 gauges); set `GIP_UKEA_SCOPE=all` for
+every English gauge (~4,100 measures, ~400 k readings/day) and restart `ingest`.
+
+```powershell
+# the API keeps only ~30 days of readings, so that is the longest backfill
+docker compose run --rm ingest backfill --sources river_level --days 28 --end 2026-11-27
+```
+
+Things to know when reading this data:
+- **Levels are not comparable across stations.** Each gauge reports against its own datum (`mASD`
+  is relative to a local stage datum, `mAOD` to ordnance datum). Compare a station with its own
+  history, never against another station's absolute value. The z-score anomaly detector already
+  works per station.
+- **Offline gauges keep reappearing.** The "latest" feed returns the last reading of every gauge,
+  including ones silent for days: 2 of the 126 London-area gauges were (the oldest had not reported
+  since 2026-10-30). Deduplication keeps them from being stored twice, but a freshness check is
+  still missing (a stale-sensor data-quality rule).
+- **Warning severity is re-scaled** to `flood_warning_level`: 4 = severe warning, 3 = warning,
+  2 = alert, 1 = no longer in force. The API's own `severityLevel` runs the other way.
+
 ## Replay / rebuild a sink from Kafka
 
 `raw.*` and `clean.observations` have infinite retention, so any sink can be rebuilt from the log:

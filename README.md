@@ -73,11 +73,14 @@ Everything the demo claims can be re-run:
 | Open-Meteo flood (GloFAS model) | daily date strings, river discharge m³/s |
 | USGS earthquakes | GeoJSON, epoch **milliseconds**, rolling feed ⇒ every poll repeats events |
 | TfL road disruptions | nested JSON, ordinal severity as strings, ISO time with `Z`, full snapshot each poll |
+| UK Environment Agency river levels | **real gauges**, 15-min readings, JSON-LD (one-element lists collapse to objects), several measures per station on different datums (mAOD, mASD, downstream), some measures publish nothing, value sometimes a list |
+| UK Environment Agency flood warnings | official warnings, severity scale runs backwards (1 = severe), position needs a second lookup per flood area |
 
-Note: air quality and river discharge are **model analyses** (CAMS / GloFAS) sampled at city
-coordinates, not ground sensors. The platform is source-agnostic; real sensor networks plug in as
-another connector. Data © Open-Meteo (CC BY 4.0), USGS (public domain), Transport for London (Open
-Government Licence).
+Note: air quality and Open-Meteo river discharge are **model analyses** (CAMS / GloFAS) sampled at
+city coordinates, not ground sensors. The Environment Agency gauges are real measurements; they
+cover 10 London-area rivers (126 gauges) by default and all of England with `GIP_UKEA_SCOPE=all`.
+Data © Open-Meteo (CC BY 4.0), USGS (public domain), Transport for London and Environment Agency
+(Open Government Licence v3.0).
 
 ## Design decisions worth reading
 
