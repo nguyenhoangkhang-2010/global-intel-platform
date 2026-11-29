@@ -13,8 +13,12 @@ runs in `docker-compose.yml` today.
 | Storage: S3 + Iceberg | **done** | Iceberg v2 upsert tables via REST catalog (SeaweedFS instead of MinIO, see README) |
 | Database: Postgres, PostGIS, TimescaleDB | **done** | hypertable, GiST on geography, continuous aggregate |
 | Orchestration: Airflow | not built | DAGs for: backfill windows, lake compaction + snapshot expiry, dbt runs, consistency check |
-| Transformation: dbt | not built | `mart_flood_risk` (24 h rain + discharge anomaly + nearby TfL disruptions via `ST_DWithin`), `dim_station` |
-| Governance: data quality | **partly** | in-stream rules + `dq_rejects`; no declarative suite (Great Expectations / dbt tests) yet |
+| Transformation: dbt | **done** | `mart_flood_risk` (+ hourly history), `dim_station`; 13 models, 27 data tests, 9 unit tests; PostGIS joins across gauges, warnings, rainfall and roads |
+| Governance: data quality | **partly** | in-stream rules + `dq_rejects`, plus dbt tests and source freshness on the marts; no tests on the raw observations beyond key checks |
+| Weather gap-fill | not built | the Open-Meteo archive lags 6 days and live data only exists while the connector runs, so rainfall is missing for 2026-11-22..27; fix by backfilling recent days from the forecast API (`past_days`). Until then the rain part of the flood index is silent for recent data |
+| Warning history | not available | the EA feed has no history endpoint, so warnings can only be replayed from when the connector first ran (2026-11-28) |
+| Disruption end time | not built | canonical metrics keep a disruption's last update, not its planned end, so "currently disrupted" is "updated within a week"; emitting an end-time metric would fix it |
+| Station names | not built | the canonical schema drops gauge labels and river names (they stay in `raw.*`); marts show station ids only |
 | Data quality: reading-level quarantine | not built | when a derived metric is implausible (relative level 1,338), reject every metric of that reading, not only the derived one; add a stale-sensor freshness rule |
 | Governance: lineage | not built | OpenLineage emitters for Flink and Airflow, Marquez UI |
 | Visualization: Grafana | **done** | maps, time series, DQ, Flink throughput and lag |

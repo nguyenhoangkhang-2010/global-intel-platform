@@ -86,3 +86,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash scripts/check-db-init.sh
+
+      # The schema is now in place but empty. `--empty` builds every dbt model with zero rows, so
+      # each model's SQL (including the PostGIS functions) is compiled and executed for real, and
+      # the unit tests of the scoring rules run. Tests tagged needs_data assert things about real
+      # content and are skipped here.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: dbt/requirements.txt
+      - run: pip install -r dbt/requirements.txt
+      - name: dbt build on the empty schema
+        working-directory: dbt
+        env:
+          DBT_PROFILES_DIR: .
+          DBT_TARGET_PATH: ${{ runner.temp }}/dbt-target
+          DBT_LOG_PATH: ${{ runner.temp }}/dbt-logs
+        run: dbt build --empty --exclude tag:needs_data

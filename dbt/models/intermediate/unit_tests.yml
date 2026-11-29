@@ -1,0 +1,101 @@
+version: 2
+
+# The scoring rules, tested on hand-made rows: no database content needed, so these run anywhere,
+# and any change to a threshold in dbt_project.yml that alters behaviour fails here first.
+unit_tests:
+
+  - name: everything_bad_scores_ten_and_is_high
+    model: int_risk_scoring
+    given:
+      - input: ref('int_gauge_components')
+        rows:
+          - {station_id: g1, river_level_relative: 2.1, warning_level: 4, rain_24h_mm: 60, rain_hours_with_data: 24}
+    expect:
+      rows:
+        - {station_id: g1, water_pts: 3, warning_pts: 4, rain_pts: 3, risk_score: 10, risk_level: high}
+
+  - name: normal_river_no_warning_no_rain_is_normal
+    model: int_risk_scoring
+    given:
+      - input: ref('int_gauge_components')
+        rows:
+          - {station_id: g1, river_level_relative: 0.4, warning_level: null, rain_24h_mm: 2, rain_hours_with_data: 24}
+    expect:
+      rows:
+        - {station_id: g1, water_pts: 0, warning_pts: 0, rain_pts: 0, risk_score: 0, risk_level: normal, drivers: none}
+
+  - name: top_of_the_typical_range_is_the_first_watch_point
+    description: Relative level 1.0 is exactly the top of the station's typical range; 0.99 is still inside it.
+    model: int_risk_scoring
+    given:
+      - input: ref('int_gauge_components')
+        rows:
+          - {station_id: at_top, river_level_relative: 1.0, rain_hours_with_data: 24}
+          - {station_id: just_below, river_level_relative: 0.99, rain_hours_with_data: 24}
+    expect:
+      rows:
+        - {station_id: at_top, water_pts: 1, risk_score: 1, risk_level: watch}
+        - {station_id: just_below, water_pts: 0, risk_score: 0, risk_level: normal}
+
+  - name: rainfall_is_ignored_when_too_few_hours_were_observed
+    description: >
+      80 mm in only 3 observed hours is a sum that is too low to trust either way, so it scores 0
+      instead of pretending to be a measurement.
+    model: int_risk_scoring
+    given:
+      - input: ref('int_gauge_components')
+        rows:
+          - {station_id: g1, river_level_relative: 0.5, rain_24h_mm: 80, rain_hours_with_data: 3}
+    expect:
+      rows:
+        - {station_id: g1, rain_pts: 0, risk_score: 0, risk_level: normal}
+
+  - name: a_warning_level_three_is_high_on_its_own
+    model: int_risk_scoring
+    given:
+      - input: ref('int_gauge_components')
+        rows:
+          - {station_id: g1, river_level_relative: 0.3, warning_level: 3, rain_hours_with_data: 24}
+    expect:
+      rows:
+        - {station_id: g1, warning_pts: 3, risk_score: 3, risk_level: high}
+
+  - name: an_alert_near_a_calm_river_is_only_a_watch
+    model: int_risk_scoring
+    given:
+      - input: ref('int_gauge_components')
+        rows:
+          - {station_id: g1, river_level_relative: 0.3, warning_level: 2, rain_hours_with_data: 24}
+    expect:
+      rows:
+        - {station_id: g1, warning_pts: 1, risk_score: 1, risk_level: watch}
+
+  - name: a_warning_no_longer_in_force_adds_nothing
+    model: int_risk_scoring
+    given:
+      - input: ref('int_gauge_components')
+        rows:
+          - {station_id: g1, river_level_relative: 0.3, warning_level: 1, rain_hours_with_data: 24}
+    expect:
+      rows:
+        - {station_id: g1, warning_pts: 0, risk_score: 0, risk_level: normal}
+
+  - name: no_reading_is_reported_as_no_data_never_as_normal
+    model: int_risk_scoring
+    given:
+      - input: ref('int_gauge_components')
+        rows:
+          - {station_id: silent, river_level_relative: null, warning_level: null, rain_hours_with_data: 0}
+    expect:
+      rows:
+        - {station_id: silent, risk_score: 0, risk_level: no_data}
+
+  - name: drivers_name_the_signals_that_scored
+    model: int_risk_scoring
+    given:
+      - input: ref('int_gauge_components')
+        rows:
+          - {station_id: g1, river_level_relative: 1.6, warning_level: 2, rain_24h_mm: 30, rain_hours_with_data: 24}
+    expect:
+      rows:
+        - {station_id: g1, risk_score: 5, risk_level: elevated, drivers: "river at 1.60x its typical top; EA warning level 2; rain 30.0 mm in 24 h"}

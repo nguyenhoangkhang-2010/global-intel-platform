@@ -1,0 +1,45 @@
+name: gip
+version: "1.0.0"
+config-version: 2
+profile: gip
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+clean-targets: ["target", "dbt_packages"]
+
+# Every tunable of the flood-risk marts lives here, so a threshold change is one line in one file.
+vars:
+  # Area of interest: gauges within this distance of central London (PostGIS, not river names:
+  # a "River Colne" also flows through Huddersfield, West Yorkshire).
+  london_lat: 51.5074
+  london_lon: -0.1278
+  london_radius_km: 60
+
+  # How far each context signal may be from a gauge, and how fresh it must be.
+  weather_radius_km: 100       # nearest weather grid cell used for rainfall
+  warning_radius_km: 25        # EA flood warning areas that count for a gauge
+  warning_max_age_hours: 72    # a warning not updated for this long is treated as expired
+  road_radius_m: 3000          # road disruptions that count as exposed
+  road_max_age_hours: 168      # only disruptions updated within a week
+  stale_after_hours: 6         # a gauge silent this long is flagged stale
+  station_active_days: 3       # dim_station lists stations seen in this window
+  hourly_days: 14              # history kept by mart_flood_risk_hourly
+  min_rain_hours: 18           # of the last 24 hours, rainfall needs this many to be scored
+
+  # Scoring thresholds (see macros/risk.sql)
+  rel_above_normal: 1.0        # relative level: 1 = top of the station's typical range
+  rel_elevated: 1.5
+  rel_high: 2.0
+  rain_watch_mm: 10
+  rain_elevated_mm: 25
+  rain_high_mm: 50
+  score_high: 6
+  score_elevated: 3
+  score_watch: 1
+
+models:
+  gip:
+    +materialized: view
+    marts:
+      +materialized: table

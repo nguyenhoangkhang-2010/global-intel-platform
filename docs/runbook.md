@@ -129,6 +129,57 @@ What to know:
 - **Polygons are placed at the mean of their vertices**, an approximation of the true centroid.
   Floods arrive as polygons without a magnitude, so they only have `natural_event_active`.
 
+## dbt marts
+
+dbt builds the analytics layer in the `analytics` schema of the serving database. It is a tool
+container, not part of `docker compose up`:
+
+```powershell
+docker compose run --rm dbt build               # run all models, data tests and unit tests
+docker compose run --rm dbt source freshness    # is the pipeline still delivering?
+docker compose run --rm dbt build --select mart_flood_risk+   # one mart and what depends on it
+docker compose run --rm dbt build --empty --exclude tag:needs_data   # what CI runs
+```
+
+The project is mounted, so edits need no rebuild. Marts are tables rebuilt on demand and reflect
+the data as of their `computed_at`; schedule `dbt build` to refresh them (Airflow, later).
+
+| Model | What it is |
+|---|---|
+| `dim_station` | fixed stations seen in the last 3 days, at the position of their latest reading |
+| `mart_flood_risk` | CURRENT risk per London-area river gauge (85 gauges): level, official warnings, rain, roads |
+| `mart_flood_risk_hourly` | the same index per gauge and hour for the last 14 days, for replaying and evaluating it |
+
+The index is additive, not a trained model: water (0-3) + warning (0-4) + rain (0-3) points. Every
+threshold is a dbt var in `dbt/dbt_project.yml`, the rules live in `dbt/macros/risk.sql`, and the
+nine unit tests in `dbt/models/intermediate/unit_tests.yml` pin their behaviour. `risk_level` is
+`no_data` (not `normal`) when a gauge has no reading in 24 hours, and `drivers` says which signals
+scored.
+
+Measured on the real data when it was built:
+- The area is chosen by PostGIS distance (60 km from central London), not by river name: the
+  name-based ingestion scope also pulled in four gauges at Huddersfield, West Yorkshire (a second
+  "River Colne"), 270 km from London. `config/uk_flood.yaml` still ingests them; the marts filter.
+- 85 gauges: 66 normal, 18 watch, 1 no_data; 12 have an official alert within 25 km, 27 have a road
+  disruption within 3 km.
+- **Rainfall scored for none of them.** It needs 18 of the last 24 hours observed, and recent
+  precipitation only exists while the connector ran (see the roadmap: weather gap-fill). The mart
+  reports this honestly in `rain_data_ok` instead of scoring a sum that is too low.
+- Replaying history: the index rose above normal on 2026-11-17 (105 gauge-hours elevated or high)
+  with no warning, because warnings were only captured from 2026-11-28. The hourly mart's warning
+  state is strictly as-of each hour (checked: no warning points before a warning existed).
+- `no_data` gauge-hours on 2026-11-28 (1,717) are the hours the pipeline was down.
+
+Gotchas:
+- **Aliasing a `ref()`** (`from {{ ref('x') }} g`) breaks `dbt build --empty`, because dbt rewrites
+  the `ref()` into a subquery with its own alias. Write `from (select * from {{ ref('x') }}) g`.
+- **Geometry columns cannot be mocked in unit tests**, so `int_gauge_components` carries no PostGIS
+  column; the mart joins it back at the end.
+- **Pin `dbt-core`.** `dbt-postgres` requires `dbt-core>=1.8.0rc1`, and because that bound names a
+  release candidate pip installs the newest pre-release (1.13.0b1 was installed at first).
+- Generic tests take their parameters under `arguments:` in current dbt; the old flat form still
+  parses but prints a deprecation warning.
+
 ## Replay / rebuild a sink from Kafka
 
 `raw.*` and `clean.observations` have infinite retention, so any sink can be rebuilt from the log:
