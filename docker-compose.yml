@@ -202,6 +202,21 @@ services:
     entrypoint: ["/bin/bash", "/opt/flink/submit.sh"]
     restart: "no"
 
+  # ------------------------------------------------------------------ Transformation
+  # Not part of `docker compose up`: run it on demand, e.g.  docker compose run --rm dbt build
+  dbt:
+    build: ./dbt
+    profiles: ["tools"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      PGHOST: postgres
+      PGUSER: gip
+      PGPASSWORD: ${POSTGRES_PASSWORD:-gip_dev_password}
+      PGDATABASE: gip
+    volumes:
+      - ./dbt:/dbt:ro
+
   # ------------------------------------------------------------------ Observability / BI
   prometheus:
     image: prom/prometheus:latest

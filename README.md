@@ -64,6 +64,26 @@ Everything the demo claims can be re-run:
 ./scripts/lake.ps1 lake_stats           # Flink batch SQL over the Iceberg lake
 ```
 
+## Analytics layer (dbt)
+
+`dbt/` turns the canonical observations into a flood-risk mart that joins five sources in time and
+space with PostGIS: Environment Agency river gauges (real sensors), official flood warnings,
+Open-Meteo rainfall and Transport for London road disruptions.
+
+```powershell
+docker compose run --rm dbt build      # 13 models, 27 data tests, 9 unit tests
+```
+
+| Model | Purpose |
+|---|---|
+| `mart_flood_risk` | current risk per gauge around London: `risk_level`, `risk_score`, and `drivers` naming the signals that scored |
+| `mart_flood_risk_hourly` | the same index per gauge and hour, to replay history and evaluate the index |
+| `dim_station` | fixed stations with the position of their latest reading |
+
+The index is a transparent additive score (no trained model); its thresholds are dbt vars and its
+rules have unit tests. See [docs/runbook.md](docs/runbook.md) for what it measured on real data,
+including which parts are silent because the underlying data has gaps.
+
 ## Data sources (all free, no API key)
 
 | Source | Format quirks the pipeline has to absorb |
@@ -116,6 +136,7 @@ config/            cities.yaml (monitored locations), s3.json (object-store cred
 ingestion/         Python connectors: live pollers + historical backfill, idempotent Kafka producer
 flink/             Dockerfile (connectors), config.yaml (checkpointing, RocksDB, S3), sql/ (3 jobs)
 db/init/           TimescaleDB hypertables, PostGIS geometry trigger, continuous aggregate
+dbt/               analytics layer: staging, intermediate models, flood-risk marts, tests
 grafana/           provisioned datasources + dashboard
 observability/     Prometheus scrape config
 scripts/           topic creation, chaos experiment, consistency check, lake queries

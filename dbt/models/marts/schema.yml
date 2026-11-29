@@ -1,0 +1,63 @@
+version: 2
+
+models:
+  - name: dim_station
+    description: >
+      Fixed-position stations (river and tide gauges, weather and air-quality grid cells, flood
+      warning areas) that reported in the last `station_active_days` days, at the position of their
+      latest reading.
+    columns:
+      - name: station_id
+        data_tests: [unique, not_null]
+      - name: kind
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [river_gauge, tide_gauge, weather_grid, air_grid, flood_model_grid, flood_warning_area, other]
+      - name: geom
+        data_tests: [not_null]
+
+  - name: mart_flood_risk
+    description: >
+      Current flood risk per river gauge around London. Combines gauge levels, official warnings,
+      rainfall and road disruptions. `risk_level` is no_data when a gauge has no reading in the last
+      24 hours; `rain_data_ok` says whether enough of the last 24 hours of rainfall was observed for
+      rain to count in the score.
+    columns:
+      - name: station_id
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_station')
+                field: station_id
+      - name: risk_level
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [no_data, normal, watch, elevated, high]
+      - name: risk_score
+        data_tests: [not_null]
+      - name: is_stale
+        data_tests: [not_null]
+      - name: roads_disrupted
+        data_tests: [not_null]
+
+  - name: mart_flood_risk_hourly
+    description: >
+      The same index for every gauge and hour of the last `hourly_days` days, for replaying history
+      and evaluating the index. No road component (the platform keeps no disruption end time).
+    columns:
+      - name: station_id
+        data_tests: [not_null]
+      - name: hour
+        data_tests: [not_null]
+      - name: risk_level
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [no_data, normal, watch, elevated, high]
