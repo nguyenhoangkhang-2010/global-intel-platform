@@ -180,6 +180,72 @@ Gotchas:
 - Generic tests take their parameters under `arguments:` in current dbt; the old flat form still
   parses but prints a deprecation warning.
 
+## Alerting
+
+Three parts: the rules (`flink/sql/40_alerts.sql`, job `gip-alerts`), the storage (`alerts` table
+and view `alerts_active` in PostgreSQL, topic `alerts` in Kafka) and the notifications (Grafana
+rules in `grafana/provisioning/alerting`, delivered to the webhook `alert-sink`).
+
+| Rule | Metric | Warning | Critical | Cool-down |
+|---|---|---|---|---|
+| `river_level_high` | river_level_relative | >= 1.5 | >= 2.0 | 6 h |
+| `river_discharge_high` | river_discharge_relative | >= 1.5 | >= 2.0 | 6 h |
+| `flood_warning_official` | flood_warning_level | 3 (info at 2) | 4 | 6 h |
+| `earthquake_major` (USGS) | quake_magnitude | >= 6.0 | >= 7.0 | 6 h |
+| `disaster_alert` (GDACS) | disaster_alert_level | 2 (Orange) | 3 (Red) | 6 h |
+| `air_quality_unhealthy` | aqi_us | >= 201 | >= 301 | 24 h |
+| `wildfire_large` | wildfire_area (ha) | >= 10,000 | >= 50,000 | 6 h |
+| `storm_severe` | storm_wind_speed (m/s) | >= 33 | >= 50 | 6 h |
+
+`alert_id` is `rule|station|severity|day-bucket`, so the sink is an idempotent upsert, a condition
+that persists raises one alert per cool-down period, and an escalation (warning to critical) inside
+a period is a different alert and is never swallowed.
+
+```powershell
+./scripts/test-alert-rules.ps1                      # rule logic, on hand-made data, with Flink in batch mode
+docker exec -it gip-postgres-1 psql -U gip -d gip -c "select * from alerts_active"
+Invoke-RestMethod http://localhost:8088/received    # what the notification sink received
+```
+
+**Changing or adding a rule:** edit the block between `BEGIN RULES` and `END RULES` in
+`40_alerts.sql`, add boundary rows to `flink/sql/adhoc/alert_rules_test_head.sql` and their expected
+ids to `alert_rules_test_tail.sql`, run the test, then restart the job (cancel `gip-alerts`, then
+`docker compose up -d --force-recreate flink-submit`). To **back-test** a rule over history without
+touching the live alerts, run the job under a new consumer group from the start of the log:
+`$env:GROUP_SUFFIX='-trial'; $env:STARTUP_MODE='earliest-offset'`.
+
+How the thresholds were chosen, measured on real data before writing the rules:
+- Earthquakes: M >= 5.0 would have been 368 alerts in 60 days, M >= 6.0 is 33.
+- Air quality: US AQI >= 151 is 1,516 alerts, >= 201 with a 24 h cool-down is 182. Mumbai alone is
+  above 201 on 53 of 60 days, so a shorter cool-down would only repeat itself.
+- **There is no tide rule, on purpose.** `tide_level_relative` is level over tidal range, and at
+  micro-tidal Gulf stations it sits above 1.0 most of the time (Galveston median 1.45, Grand Isle
+  1.29): wind and season move the water there, not the tide, so a threshold on it would alarm
+  constantly. NOAA publishes official flood-stage levels per station; they are the right basis
+  (roadmap).
+
+What the first run found (the job replayed all 8,969,611 observations in the log):
+- 1,876 alerts. An independent recomputation in plain SQL over `observations` produced exactly the
+  same 1,876 ids, with no difference in either direction, and the Kafka topic holds the same 1,876.
+- **Most river alerts are not floods.** Of 69 river-level alerts, 67 had no neighbouring gauge
+  within 15 km reaching the warning level (`river_alert_review`). 27 came from one gauge (2609TH)
+  that jumped from 0.66 to 10.4 in one hour, stayed flat for 21 hours and fell back in one step while
+  its 20 neighbours peaked at 1.04: that is a sensor fault. For the rest the cause is unknown; many
+  are lock and weir gauges whose typical range is a few centimetres, where regulation can move the
+  relative level. The Grafana critical-alert rule therefore ignores uncorroborated river alerts.
+  Only 2 river alerts (2026-11-25) were corroborated.
+
+Notifications (Grafana): a critical alert, the pipeline stalled (no observation for 15 minutes),
+a burst of data-quality rejects. The webhook receiver is a local stand-in; point
+`grafana/provisioning/alerting/contact-points.yml` at Slack, PagerDuty or e-mail for real use.
+Verified end to end with a clearly labelled synthetic critical row: Grafana fired 45 s after it was
+inserted and sent "resolved" 60 s after it was deleted. The synthetic row is not left behind.
+
+Not measured: the delay from a live observation to its alert row. No alert-worthy observation
+arrived after the job had caught up, and the alerts that looked live were a backlog replay (they
+waited 78 minutes because the job had just started), so no figure is claimed. The path is the same
+as `gip-serve`, whose measured latency is about 0.5 s.
+
 ## Replay / rebuild a sink from Kafka
 
 `raw.*` and `clean.observations` have infinite retention, so any sink can be rebuilt from the log:
@@ -246,7 +312,7 @@ FROM observations WHERE processed_at > now() - interval '30 minutes';
 |---|---|---|
 | Job stuck `INITIALIZING` / TaskManager "could not resolve ResourceManager" | the official entrypoint rewrites `jobmanager.rpc.address` with the container id | `JOB_MANAGER_RPC_ADDRESS` is set in `docker-compose.yml` |
 | `InaccessibleObjectException ... java.util` in Iceberg writer | custom `env.java.opts.all` replaced Flink's Java 17 `--add-opens` list | the list is restored in `flink/config.yaml` |
-| `NoResourceAvailableException`, or an ad-hoc batch query hangs | all task slots taken by streaming jobs | `taskmanager.numberOfTaskSlots` is 8; keep spare slots for queries |
+| `NoResourceAvailableException`, or an ad-hoc batch query hangs | all task slots taken by streaming jobs | `taskmanager.numberOfTaskSlots` is 10 and the four jobs use 7 (alerts runs at parallelism 1). It was 8 slots for 4 jobs at parallelism 2 each until the alerts job arrived and left none free: keep spare slots for queries |
 | `OutOfMemoryError: Java heap space` in the Iceberg writer on a long backfill | daily partitions x 128 MB Parquet row groups = hundreds of open writers | monthly partitions + 4 MB row groups (`30_lake.sql`) |
 | An ad-hoc Iceberg query kills the TaskManager and every streaming job restarts | the Iceberg source infers one task per data file (100 on this lake), exhausting the heap shared with the streaming jobs | `flink/sql/adhoc` queries set `table.exec.iceberg.infer-source-parallelism` to false; jobs recover from their checkpoints. The real fix is fewer, larger files (lake maintenance) |
 | `s3-init` fails on second `up` | `create-bucket` is not idempotent | script checks `head-bucket` first |

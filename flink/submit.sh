@@ -29,6 +29,7 @@ submit() {
 submit gip-normalize /opt/flink/sql/10_normalize.sql
 submit gip-serve     /opt/flink/sql/20_serve.sql
 submit gip-lake      /opt/flink/sql/30_lake.sql
+submit gip-alerts    /opt/flink/sql/40_alerts.sql
 
 echo ">> running jobs:"
 "$FLINK/flink" list -r

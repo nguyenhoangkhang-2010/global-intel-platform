@@ -217,6 +217,14 @@ services:
     volumes:
       - ./dbt:/dbt:ro
 
+  # ------------------------------------------------------------------ Alert notifications
+  # Stand-in for Slack / PagerDuty: Grafana's contact point posts here (see alerting/sink).
+  alert-sink:
+    build: ./alerting/sink
+    ports:
+      - "8088:8088"
+    restart: unless-stopped
+
   # ------------------------------------------------------------------ Observability / BI
   prometheus:
     image: prom/prometheus:latest
@@ -231,6 +239,7 @@ services:
       - "3001:3000"
     depends_on:
       postgres: { condition: service_healthy }
+      alert-sink: { condition: service_started }
     environment:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
