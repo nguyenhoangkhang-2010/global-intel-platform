@@ -84,6 +84,22 @@ The index is a transparent additive score (no trained model); its thresholds are
 rules have unit tests. See [docs/runbook.md](docs/runbook.md) for what it measured on real data,
 including which parts are silent because the underlying data has gaps.
 
+## Alerting
+
+The streaming job `gip-alerts` evaluates eight threshold rules on the clean stream (river level and
+discharge relative to the station's normal range, official flood warnings, major earthquakes,
+GDACS alerts, very unhealthy air, large wildfires, severe storms). It raises one alert per rule,
+station and severity per cool-down period, into PostgreSQL (`alerts`, idempotent upsert) and a Kafka
+topic (`alerts`) for notifiers. Grafana alert rules route notifications and also watch the platform
+itself (pipeline stalled, data-quality reject burst).
+
+- Thresholds were set against 60 days of real data, not guessed (see the runbook for the numbers).
+- Rules are tested at every threshold boundary with Flink itself: `./scripts/test-alert-rules.ps1`.
+- A rule can be back-tested by replaying history through it: the first run of the job re-evaluated
+  9 million observations (8,969,611 messages).
+- River alerts are cross-checked against neighbouring gauges (`river_alert_review`): on real data
+  67 of 69 had no neighbour agreeing, which is why notifications skip them.
+
 ## Data sources (all free, no API key)
 
 | Source | Format quirks the pipeline has to absorb |

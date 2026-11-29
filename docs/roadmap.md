@@ -20,6 +20,11 @@ runs in `docker-compose.yml` today.
 | Disruption end time | not built | canonical metrics keep a disruption's last update, not its planned end, so "currently disrupted" is "updated within a week"; emitting an end-time metric would fix it |
 | Station names | not built | the canonical schema drops gauge labels and river names (they stay in `raw.*`); marts show station ids only |
 | Data quality: reading-level quarantine | not built | when a derived metric is implausible (relative level 1,338), reject every metric of that reading, not only the derived one; add a stale-sensor freshness rule |
+| Alerting | **done** | `gip-alerts` (8 rules, tested at every boundary, back-testable on history), `alerts` table + Kafka topic, Grafana notification rules, webhook stand-in |
+| Coastal flood alerts | not built | no tide rule today because level over tidal range is unusable on micro-tidal coasts; add NOAA's official flood-stage thresholds per station and alert on those |
+| Alert latency | not measured | fetch-to-alert delay on a live alert (none occurred after catch-up); needs one organic live event or a labelled probe |
+| Sensor faults | partly | uncorroborated river alerts are filtered from notifications, but a plateau/step detector in the stream (with the stale-gauge rule) would stop them at the source |
+| Real notifier | not built | the webhook sink stands in for Slack / PagerDuty / e-mail; only the contact point URL changes |
 | Governance: lineage | not built | OpenLineage emitters for Flink and Airflow, Marquez UI |
 | Visualization: Grafana | **done** | maps, time series, DQ, Flink throughput and lag |
 | Visualization: Superset | not built | exploration over the Iceberg lake (Trino or DuckDB) |

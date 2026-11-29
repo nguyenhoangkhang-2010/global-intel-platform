@@ -33,8 +33,17 @@ check() {
   fi
 }
 
-check "flink/sql jobs"  "$submit_vars" flink/sql/10_normalize.sql flink/sql/20_serve.sql flink/sql/30_lake.sql
+check "flink/sql jobs"  "$submit_vars" flink/sql/10_normalize.sql flink/sql/20_serve.sql flink/sql/30_lake.sql flink/sql/40_alerts.sql
 check "flink/sql adhoc" "$adhoc_vars"  flink/sql/adhoc/*.sql
+
+# scripts/test-alert-rules.ps1 extracts the rules between these markers; without them the test
+# would silently run on nothing.
+for marker in 'BEGIN RULES' 'END RULES'; do
+  if ! grep -q "$marker" flink/sql/40_alerts.sql; then
+    echo "FAIL [40_alerts.sql]: marker '$marker' is missing (the rule test depends on it)"
+    status=1
+  fi
+done
 
 # Every variable submit.sh exports must actually be exported before envsubst runs.
 for v in $(printf '%s\n' "$submit_vars" | tr -d '${}'); do

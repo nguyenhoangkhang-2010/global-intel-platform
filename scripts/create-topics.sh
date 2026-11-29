@@ -20,5 +20,8 @@ done
 
 create clean.observations --config retention.ms=-1 --config compression.type=lz4
 
+# alerts: one message per alert event, keyed by alert_id (a notifier can de-duplicate on the key).
+create alerts --config retention.ms=-1 --config compression.type=lz4
+
 echo "topics:"
 "$KT" --bootstrap-server "$BOOTSTRAP" --list

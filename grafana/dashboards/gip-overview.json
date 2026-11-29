@@ -142,6 +142,21 @@
       "datasource": { "type": "prometheus", "uid": "gip-prom" },
       "targets": [{ "refId": "A", "expr": "max by (job_name) (flink_taskmanager_job_task_operator_KafkaSourceReader_KafkaConsumer_records_lag_max)", "legendFormat": "{{job_name}}" }],
       "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    },
+    {
+      "id": 14, "type": "table", "title": "Active alerts (last 24 h): uncorroborated river alerts are flagged",
+      "gridPos": { "x": 0, "y": 38, "w": 16, "h": 9 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "gip-pg" },
+      "targets": [{ "refId": "A", "format": "table", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT a.severity, a.rule_id, a.station_id, to_char(a.event_time, 'MM-DD HH24:MI') AS event, round(a.value::numeric, 2) AS value, a.threshold, COALESCE(r.uncorroborated, false) AS uncorroborated, a.message FROM alerts_active a LEFT JOIN river_alert_review r ON r.alert_id = a.alert_id ORDER BY a.severity_rank DESC, a.event_time DESC LIMIT 100" }]
+    },
+    {
+      "id": 15, "type": "timeseries", "title": "Alerts per day by severity",
+      "gridPos": { "x": 16, "y": 38, "w": 8, "h": 9 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "gip-pg" },
+      "targets": [{ "refId": "A", "format": "time_series", "rawQuery": true, "editorMode": "code",
+        "rawSql": "SELECT date_trunc('day', event_time) AS time, severity AS metric, count(*) AS value FROM alerts WHERE $__timeFilter(event_time) GROUP BY 1, 2 ORDER BY 1" }],
+      "fieldConfig": { "defaults": { "unit": "none", "custom": { "drawStyle": "bars", "fillOpacity": 70, "stacking": { "mode": "normal" } } }, "overrides": [] }
     }
   ]
 }
