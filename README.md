@@ -78,6 +78,8 @@ Everything the demo claims can be re-run:
 
 | USGS stream gauges (NWIS) | **real gauges**, ft3/s and ft in US customary units, local-time stamps with a UTC offset, `-999999` marks a gap, daily percentile statistics from a second service |
 | NOAA CO-OPS tide gauges | **real sensors**, 6-minute water level, numbers sent as JSON *strings*, stamps already in GMT, tidal range from a metadata API |
+| GDACS (UN / European Commission) | official disaster alert levels (Green, Orange, Red) for earthquakes, cyclones, floods, volcanoes, droughts and wildfires; slow and unreliable (timeouts, HTTP 400, empty bodies), 100 events per page, the severity unit changes with the event type, `iscurrent` is a string |
+| NASA EONET | events tracked from satellites and agencies: a geometry time series per event, polygons for floods, mixed units (hectare and acres, knots, square nautical miles), ~7,300 open events so live polls use a 2-day window |
 
 Note: air quality and Open-Meteo river discharge are **model analyses** (CAMS / GloFAS) sampled at
 city coordinates, not ground sensors. The Environment Agency gauges are real measurements; they

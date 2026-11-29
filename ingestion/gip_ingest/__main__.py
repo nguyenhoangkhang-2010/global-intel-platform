@@ -8,9 +8,10 @@ import datetime as dt
 import logging
 import os
 import time
+from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Callable, Iterable
 
-from . import noaa_tides, sources, ukea, usgs_water
+from . import disasters, noaa_tides, scheduler, sources, ukea, usgs_water
 from .common import TOPICS, Http, KafkaOut, load_cities, now_ms
 
 log = logging.getLogger("gip")
@@ -38,6 +39,8 @@ def run_live() -> None:
         "flood_warning": int(os.environ.get("GIP_INTERVAL_FLOOD_WARNING", 300)),
         "usgs_water": int(os.environ.get("GIP_INTERVAL_USGS_WATER", 900)),
         "tide_level": int(os.environ.get("GIP_INTERVAL_TIDE_LEVEL", 360)),
+        "gdacs": int(os.environ.get("GIP_INTERVAL_GDACS", 1800)),
+        "eonet": int(os.environ.get("GIP_INTERVAL_EONET", 900)),
     }
     gauges = ukea.GaugeCache(http)
     warning_areas: dict = {}
@@ -55,26 +58,35 @@ def run_live() -> None:
         "flood_warning": lambda: ukea.flood_warnings_live(http, warning_areas),
         "usgs_water": lambda: usgs_water.water_live(http, usgs_sites, usgs_reference.get()),
         "tide_level": lambda: noaa_tides.tides_live(http, tide_stations, tide_ranges),
+        "gdacs": lambda: disasters.gdacs_live(http),
+        "eonet": lambda: disasters.eonet_live(http, now_ms()),
     }
     # Warm start: the last 24h of earthquakes, so a fresh stack has hazard data immediately.
     log.info("warm start: %d quakes", _emit(out, TOPICS["quake"], sources.quake_live(http, "all_day")))
 
-    next_at = {name: 0.0 for name in interval}
+    sched = scheduler.Scheduler(interval)
+
+    def poll(name: str) -> None:
+        try:
+            n = _emit(out, TOPICS[name], fetch[name]())
+            log.info("%-13s -> %-18s %5d records", name, TOPICS[name], n)
+        except Exception:  # noqa: BLE001 - one flaky source must not stop the others
+            log.exception("%s poll failed; retrying in %ds", name, min(interval[name], 60))
+            sched.failed(name, time.time())
+
+    # Each source polls in its own thread: GDACS can take minutes and must not delay the others.
+    # A source that is still running is never started twice.
+    running: dict[str, Future] = {}
     log.info("live ingestion for %d cities, intervals=%s", len(cities), interval)
-    while True:
-        now = time.time()
-        for name, due in next_at.items():
-            if now < due:
-                continue
-            try:
-                n = _emit(out, TOPICS[name], fetch[name]())
-                log.info("%-8s -> %-16s %5d records", name, TOPICS[name], n)
-                next_at[name] = now + interval[name]
-            except Exception:  # noqa: BLE001 - one flaky source must not stop the others
-                log.exception("%s poll failed; retrying in 60s", name)
-                next_at[name] = now + min(interval[name], 60)
-        out.flush(timeout=10)
-        time.sleep(1)
+    with ThreadPoolExecutor(max_workers=len(interval), thread_name_prefix="poll") as pool:
+        while True:
+            now = time.time()
+            busy = {name for name, fut in running.items() if not fut.done()}
+            for name in sched.due(now, busy):
+                sched.started(name, now)
+                running[name] = pool.submit(poll, name)
+            out.flush(timeout=10)
+            time.sleep(1)
 
 
 # --------------------------------------------------------------------------- backfill
@@ -94,6 +106,7 @@ def run_backfill(args: argparse.Namespace) -> None:
     log.info("backfill %s .. %s | %d cities | sources=%s", start, end, len(cities), wanted)
 
     started, total = time.time(), 0
+    incomplete: list[str] = []  # windows where a source could not be fully loaded
     cursor = start
     while cursor <= end:
         win_end = min(cursor + dt.timedelta(days=args.window_days - 1), end)
@@ -118,8 +131,17 @@ def run_backfill(args: argparse.Namespace) -> None:
                 recs = list(usgs_water.water_history(http, usgs_sites, usgs_reference.get(), cursor, w_end))
             elif name == "tide_level":  # NOAA allows at most 31 days of 6-minute data per request
                 recs = list(noaa_tides.tides_history(http, tide_stations, tide_ranges, cursor, w_end))
+            elif name == "gdacs":  # 100 events per page, slow server: expect minutes per window
+                failed_types: list[str] = []
+                recs = list(disasters.gdacs_history(http, cursor, w_end, failures=failed_types))
+                if failed_types:
+                    incomplete.append(f"gdacs {cursor}..{w_end}: {','.join(failed_types)}")
+            elif name == "eonet":
+                recs = list(disasters.eonet_history(http, cursor, w_end))
             else:
-                raise SystemExit(f"unknown source {name!r} (weather, air, flood, quake, river_level, usgs_water, tide_level)")
+                raise SystemExit(
+                    f"unknown source {name!r} (weather, air, flood, quake, river_level, usgs_water, "
+                    "tide_level, gdacs, eonet)")
             # Emit in event-time order across ALL cities, so consumers see realistic ordering.
             recs.sort(key=lambda r: r[2] or 0)
             total += _emit(out, TOPICS[name], recs)
@@ -130,6 +152,9 @@ def run_backfill(args: argparse.Namespace) -> None:
 
     out.flush()
     log.info("backfill done: %d records in %.1fs (failed=%d)", total, time.time() - started, out.failed)
+    if incomplete:
+        # What was fetched is already in Kafka. Re-running is safe (idempotent) and fills the gaps.
+        raise SystemExit("backfill INCOMPLETE, re-run to fill the gaps: " + "; ".join(incomplete))
 
 
 def main() -> None:

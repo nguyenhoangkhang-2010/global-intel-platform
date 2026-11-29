@@ -34,7 +34,7 @@ runs in `docker-compose.yml` today.
 | TfL road disruptions | traffic, urban infrastructure (London only) | done |
 | UK Environment Agency (river levels, flood warnings) | flood, real sensors, official warnings | **done** |
 | USGS Water Services, NOAA CO-OPS | flood, real gauges and tide gauges, common water-level scale | **done** |
-| GDACS, NASA EONET | disaster alerts, satellite-derived events | planned (`feat/source-disasters`) |
+| GDACS, NASA EONET | disaster alerts, satellite-derived events | **done** |
 | OpenAQ | real air-quality sensors | optional, needs a free API key |
 | NASA FIRMS, NYC and Chicago open data, OSM Overpass | fires, traffic, infrastructure | could not be reached from the dev machine; unverified |
 

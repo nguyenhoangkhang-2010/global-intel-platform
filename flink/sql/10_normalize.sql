@@ -137,6 +137,40 @@ CREATE TABLE raw_tide_level (
   'format' = 'json', 'json.ignore-parse-errors' = 'true'
 );
 
+-- GDACS (UN / European Commission) disaster events. One record per event update. Note the dialect:
+-- `iscurrent` is the string "true"/"false", the severity unit changes with the event type
+-- (magnitude for earthquakes, km/h for cyclones, ...), stamps are ISO without a zone.
+CREATE TABLE raw_gdacs (
+  `_source` STRING, `_ingested_at` BIGINT,
+  eventtype STRING, eventid BIGINT, episodeid BIGINT, name STRING,
+  alertlevel STRING, alertscore DOUBLE, iscurrent STRING, country STRING, iso3 STRING,
+  fromdate STRING, todate STRING, datemodified STRING,
+  severity DOUBLE, severitytext STRING, severityunit STRING,
+  lat DOUBLE, lon DOUBLE
+) WITH (
+  'connector' = 'kafka', 'topic' = 'raw.gdacs',
+  'properties.bootstrap.servers' = 'kafka:9092',
+  'properties.group.id' = 'gip-normalize-gdacs${GROUP_SUFFIX}',
+  'scan.startup.mode' = '${STARTUP_MODE}', 'properties.auto.offset.reset' = 'earliest',
+  'format' = 'json', 'json.ignore-parse-errors' = 'true'
+);
+
+-- NASA EONET natural events: one record per (event, geometry), plus a closing record (active = 0)
+-- for events that ended. Magnitude units differ by category (hectare or acres for wildfires,
+-- knots for storms, square nautical miles for sea ice).
+CREATE TABLE raw_eonet (
+  `_source` STRING, `_ingested_at` BIGINT,
+  id STRING, title STRING, category STRING, `date` STRING, geometryType STRING,
+  lat DOUBLE, lon DOUBLE, magnitudeValue DOUBLE, magnitudeUnit STRING,
+  active INT, closed STRING
+) WITH (
+  'connector' = 'kafka', 'topic' = 'raw.eonet',
+  'properties.bootstrap.servers' = 'kafka:9092',
+  'properties.group.id' = 'gip-normalize-eonet${GROUP_SUFFIX}',
+  'scan.startup.mode' = '${STARTUP_MODE}', 'properties.auto.offset.reset' = 'earliest',
+  'format' = 'json', 'json.ignore-parse-errors' = 'true'
+);
+
 -- ---------------------------------------------------------------- sinks
 CREATE TABLE clean_observations (
   obs_id STRING, source STRING, domain STRING, station_id STRING, metric STRING,
@@ -343,6 +377,53 @@ SELECT
   CAST(TO_TIMESTAMP_LTZ(w.`_ingested_at`, 3) AS TIMESTAMP(3)) AS ingest_time
 FROM raw_flood_warning AS w;
 
+-- GDACS: alert level on a 1..3 ordinal scale (higher is worse) that is comparable across event
+-- types, and the event's own severity in the unit GDACS reports for that type. event_time is when
+-- GDACS last updated the event, so an escalation (Green to Orange) is a new observation.
+CREATE TEMPORARY VIEW gdacs_long AS
+SELECT
+  CAST('gdacs' AS STRING) AS source, CAST('hazard' AS STRING) AS domain,
+  CONCAT('gdacs:', g.eventtype, ':', CAST(g.eventid AS STRING)) AS station_id,
+  g.lat AS lat, g.lon AS lon,
+  m.metric, m.val AS `value`, m.unit,
+  TO_TIMESTAMP(REPLACE(g.datemodified, 'T', ' ')) AS event_time,
+  CAST(TO_TIMESTAMP_LTZ(g.`_ingested_at`, 3) AS TIMESTAMP(3)) AS ingest_time
+FROM raw_gdacs AS g
+CROSS JOIN UNNEST(ARRAY[
+  ROW(CAST('disaster_alert_level' AS STRING),
+      CASE g.alertlevel WHEN 'Green' THEN 1.0 WHEN 'Orange' THEN 2.0 WHEN 'Red' THEN 3.0 END,
+      CAST('ordinal' AS STRING)),
+  ROW(CAST('disaster_severity' AS STRING), g.severity, g.severityunit)
+]) AS m(metric, val, unit)
+WHERE m.metric = 'disaster_alert_level' OR m.val IS NOT NULL;
+
+-- EONET: units are brought to hectares (wildfires, sea ice) and metres per second (storms), and
+-- each physical quantity gets its own metric because they cannot be compared. natural_event_active
+-- is 1 while the event is tracked and 0 on its closing record. An event whose magnitude has an
+-- unknown unit simply has no magnitude row.
+CREATE TEMPORARY VIEW eonet_long AS
+SELECT
+  CAST('eonet' AS STRING) AS source, CAST('hazard' AS STRING) AS domain,
+  CONCAT('eonet:', e.category, ':', e.id) AS station_id, e.lat AS lat, e.lon AS lon,
+  m.metric, m.val AS `value`, m.unit,
+  TO_TIMESTAMP(REPLACE(REPLACE(e.`date`, 'T', ' '), 'Z', '')) AS event_time,
+  CAST(TO_TIMESTAMP_LTZ(e.`_ingested_at`, 3) AS TIMESTAMP(3)) AS ingest_time
+FROM raw_eonet AS e
+CROSS JOIN UNNEST(ARRAY[
+  ROW(CAST('natural_event_active' AS STRING), CAST(e.active AS DOUBLE), CAST('flag' AS STRING)),
+  ROW(CAST('wildfire_area' AS STRING),
+      CASE e.magnitudeUnit WHEN 'hectare' THEN e.magnitudeValue
+                           WHEN 'acres'   THEN e.magnitudeValue * 0.40468564224 END,
+      CAST('ha' AS STRING)),
+  ROW(CAST('storm_wind_speed' AS STRING),
+      CASE e.magnitudeUnit WHEN 'kts' THEN e.magnitudeValue * 0.514444 END,
+      CAST('m/s' AS STRING)),
+  ROW(CAST('ice_area' AS STRING),
+      CASE e.magnitudeUnit WHEN 'NM^2' THEN e.magnitudeValue * 342.9904 END,
+      CAST('ha' AS STRING))
+]) AS m(metric, val, unit)
+WHERE m.metric = 'natural_event_active' OR m.val IS NOT NULL;
+
 CREATE TEMPORARY VIEW obs_union AS
 SELECT source, domain, station_id, lat, lon, metric, `value`, unit, event_time, ingest_time FROM weather_long
 UNION ALL
@@ -360,7 +441,11 @@ SELECT source, domain, station_id, lat, lon, metric, `value`, unit, event_time, 
 UNION ALL
 SELECT source, domain, station_id, lat, lon, metric, `value`, unit, event_time, ingest_time FROM usgs_water_long
 UNION ALL
-SELECT source, domain, station_id, lat, lon, metric, `value`, unit, event_time, ingest_time FROM tide_level_long;
+SELECT source, domain, station_id, lat, lon, metric, `value`, unit, event_time, ingest_time FROM tide_level_long
+UNION ALL
+SELECT source, domain, station_id, lat, lon, metric, `value`, unit, event_time, ingest_time FROM gdacs_long
+UNION ALL
+SELECT source, domain, station_id, lat, lon, metric, `value`, unit, event_time, ingest_time FROM eonet_long;
 
 -- ---------------------------------------------------------------- data quality
 -- A record is either clean (reason IS NULL) or rejected with the FIRST rule it violates.
@@ -391,6 +476,16 @@ SELECT
       OR (metric = 'river_level'     AND (`value` < -100 OR `value` > 1500))
       OR (metric = 'river_level_aod' AND (`value` < -100 OR `value` > 1500))
       OR (metric = 'tide_level'      AND (`value` < -20  OR `value` > 20))
+      OR (metric = 'disaster_alert_level'
+                                     AND (`value` < 1   OR `value` > 3))
+      OR (metric = 'disaster_severity'
+                                     AND (`value` < -1  OR `value` > 10000000))
+      OR (metric = 'natural_event_active'
+                                     AND (`value` < 0   OR `value` > 1))
+      OR (metric = 'wildfire_area'   AND (`value` < 0   OR `value` > 100000000))
+      OR (metric = 'ice_area'        AND (`value` < 0   OR `value` > 10000000000))
+      OR (metric = 'storm_wind_speed'
+                                     AND (`value` < 0   OR `value` > 150))
       OR (metric IN ('river_level_relative', 'river_discharge_relative', 'tide_level_relative')
                                      AND (`value` < -100 OR `value` > 1000))
       OR (metric = 'flood_warning_level'
