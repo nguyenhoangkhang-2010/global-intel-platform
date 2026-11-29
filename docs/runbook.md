@@ -92,6 +92,43 @@ docker compose run --rm ingest backfill --sources usgs_water,tide_level --days 2
   `docker compose up -d --force-recreate flink-submit`. Readings already in Kafka that predate a new
   field simply lack the derived metric; rerun the backfill to add it for history.
 
+## GDACS and NASA EONET
+
+Live: `gdacs` every 30 minutes (events updated in the last 3 days), `eonet` every 15 minutes
+(2-day window). Neither needs configuration or a key.
+
+```powershell
+docker compose run --rm ingest backfill --sources eonet,gdacs --days 28 --end 2026-11-27
+```
+
+Metrics (domain `hazard`):
+
+| Metric | Source | Meaning |
+|---|---|---|
+| `disaster_alert_level` | GDACS | 1 Green, 2 Orange, 3 Red; comparable across event types |
+| `disaster_severity` | GDACS | the event's own severity, in the unit GDACS gives for that type |
+| `natural_event_active` | EONET | 1 while the event is tracked, 0 on its closing record |
+| `wildfire_area`, `ice_area` | EONET | hectares (acres and square nautical miles are converted) |
+| `storm_wind_speed` | EONET | m/s (knots are converted) |
+
+What to know:
+- **GDACS answers HTTP 204 with an empty body when no event matches**, not an empty list. The
+  first version of the connector treated that as a broken response and retried it six times;
+  "no events" is now a normal result (`Http.get_json` returns `None` for any 204).
+- **GDACS is slow and unreliable.** In practice a request takes anywhere from 1 s to over 2 minutes,
+  and fails with HTTP 400 or a read timeout. Each event type is requested separately,
+  so one failure keeps the rest. The live poll gives up fast (2 tries, 45 s) because it repeats in
+  30 minutes; a backfill is patient (6 tries, 120 s) because a gap in history is worse than a slow
+  run. Expect some live polls to bring back only part of the types.
+- **A slow source cannot block the others.** Each source polls in its own thread, and a source that
+  is still running is never started twice (`gip_ingest/scheduler.py`). During a 4-minute GDACS
+  failure run, earthquakes were still polled every minute.
+- **EONET keeps an event's whole history**, including icebergs tracked since 2011. Both live and
+  backfill therefore keep only geometries inside the requested window, otherwise every poll would
+  re-send years of old positions.
+- **Polygons are placed at the mean of their vertices**, an approximation of the true centroid.
+  Floods arrive as polygons without a magnitude, so they only have `natural_event_active`.
+
 ## Replay / rebuild a sink from Kafka
 
 `raw.*` and `clean.observations` have infinite retention, so any sink can be rebuilt from the log:

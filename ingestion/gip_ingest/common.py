@@ -24,6 +24,8 @@ TOPICS = {
     "flood_warning": "raw.flood_warning",
     "usgs_water": "raw.usgs_water",
     "tide_level": "raw.tide_level",
+    "gdacs": "raw.gdacs",
+    "eonet": "raw.eonet",
 }
 
 
@@ -63,17 +65,23 @@ class Http:
             headers={"User-Agent": "gip-ingest/0.1 (open-source data engineering project)"},
         )
 
-    def get_json(self, url: str, params: dict | None = None, retries: int = 6) -> Any:
-        return self._get(url, params, retries, lambda r: r.json())
+    def get_json(self, url: str, params: dict | None = None, retries: int = 6,
+                 timeout: float | None = None) -> Any:
+        return self._get(url, params, retries, timeout, lambda r: r.json())
 
-    def get_text(self, url: str, params: dict | None = None, retries: int = 6) -> str:
-        return self._get(url, params, retries, lambda r: r.text)
+    def get_text(self, url: str, params: dict | None = None, retries: int = 6,
+                 timeout: float | None = None) -> str:
+        return self._get(url, params, retries, timeout, lambda r: r.text)
 
-    def _get(self, url: str, params: dict | None, retries: int, parse) -> Any:  # noqa: ANN001
+    def _get(self, url: str, params: dict | None, retries: int, timeout: float | None,
+             parse) -> Any:  # noqa: ANN001
+        """`retries` and `timeout` can be tightened per call for slow, unreliable sources so that
+        a failing request gives up in seconds, not minutes."""
         delay = 2.0
+        extra = {} if timeout is None else {"timeout": timeout}
         for attempt in range(1, retries + 1):
             try:
-                resp = self._c.get(url, params=params)
+                resp = self._c.get(url, params=params, **extra)
                 if resp.status_code == 429:
                     # Free tiers throttle per minute / hour / day; wait out the minute window first.
                     wait = min(65.0 * attempt, 900.0)
@@ -81,6 +89,8 @@ class Http:
                     time.sleep(wait)
                     continue
                 resp.raise_for_status()
+                if resp.status_code == 204:  # "no content": GDACS answers this when nothing matches
+                    return None
                 return parse(resp)
             except (httpx.HTTPError, ValueError) as exc:
                 if attempt == retries:
