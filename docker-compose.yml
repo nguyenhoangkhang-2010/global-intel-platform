@@ -217,6 +217,32 @@ services:
     volumes:
       - ./dbt:/dbt:ro
 
+  # Keeps the marts current: rebuilds every model on a timer, so the dashboards that read them
+  # (flood risk, city exposure) follow the live data. It runs `dbt run`, not `dbt build`: a failing
+  # data test would otherwise skip the downstream marts and leave them silently stale. Tests stay a
+  # deliberate step (`docker compose run --rm dbt build`, and CI). Interval: DBT_REFRESH_SECONDS.
+  dbt-refresh:
+    build: ./dbt
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      PGHOST: postgres
+      PGUSER: gip
+      PGPASSWORD: ${POSTGRES_PASSWORD:-gip_dev_password}
+      PGDATABASE: gip
+      DBT_REFRESH_SECONDS: ${DBT_REFRESH_SECONDS:-300}
+    volumes:
+      - ./dbt:/dbt:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          echo "$$(date -u +%FT%TZ) refreshing marts"
+          dbt run 2>&1 | tail -n 3
+          sleep "$$DBT_REFRESH_SECONDS"
+        done
+    restart: unless-stopped
+
   # ------------------------------------------------------------------ Alert notifications
   # Stand-in for Slack / PagerDuty: Grafana's contact point posts here (see alerting/sink).
   alert-sink:

@@ -71,7 +71,7 @@ space with PostGIS: Environment Agency river gauges (real sensors), official flo
 Open-Meteo rainfall and Transport for London road disruptions.
 
 ```powershell
-docker compose run --rm dbt build      # 13 models, 27 data tests, 9 unit tests
+docker compose run --rm dbt build      # 14 models, 33 data tests, 9 unit tests
 ```
 
 | Model | Purpose |
@@ -79,6 +79,10 @@ docker compose run --rm dbt build      # 13 models, 27 data tests, 9 unit tests
 | `mart_flood_risk` | current risk per gauge around London: `risk_level`, `risk_score`, and `drivers` naming the signals that scored |
 | `mart_flood_risk_hourly` | the same index per gauge and hour, to replay history and evaluate the index |
 | `dim_station` | fixed stations with the position of their latest reading |
+| `mart_city_exposure` | per monitored city: latest AQI and how many earthquakes, GDACS alerts, wildfires, flood warnings and road disruptions are near it (PostGIS distance) |
+
+The marts are rebuilt every 5 minutes by the `dbt-refresh` service, so the dashboards that read
+them follow the live data (tests run on demand and in CI).
 
 The index is a transparent additive score (no trained model); its thresholds are dbt vars and its
 rules have unit tests. See [docs/runbook.md](docs/runbook.md) for what it measured on real data,
@@ -99,6 +103,30 @@ itself (pipeline stalled, data-quality reject burst).
   9 million observations (8,969,611 messages).
 - River alerts are cross-checked against neighbouring gauges (`river_alert_review`): on real data
   67 of 69 had no neighbour agreeing, which is why notifications skip them.
+
+## Dashboards
+
+One dashboard per use case, all in Grafana (http://localhost:3001, tag `gip`), all reading the
+serving database and the dbt marts. Every SQL panel is executed against the live stack by
+`python scripts/check_dashboards.py` (80 panels at the time of writing: 0 errors, none slower than
+2 s).
+
+| Dashboard | Answers | Built from |
+|---|---|---|
+| `GIP - Flood` | which London-area gauges are at risk, which official warnings are active, how tides and US rivers look | `mart_flood_risk`, `mart_flood_risk_hourly`, EA warnings, NOAA, USGS, alerts |
+| `GIP - Air quality` | how bad is the air in each of 30 cities, how is it changing, which cities trigger alerts | `mart_city_exposure`, `obs_hourly`, alerts |
+| `GIP - Traffic (London)` | which road disruptions are open, how severe, and where they coincide with flood-risk gauges | TfL disruptions, `mart_flood_risk`, London weather |
+| `GIP - Natural disasters` | earthquakes, GDACS Orange/Red events and wildfires, and whether their sources are still alive | USGS, GDACS, EONET, alerts, source freshness |
+| `GIP - Urban infrastructure and exposure` | which cities have several hazards within reach at once; which stations and sources exist | `mart_city_exposure`, `dim_station`, source freshness |
+| `GIP - Global Intelligence Overview` | the platform itself: volume, latency, throughput, lag, data quality, alerts | Postgres and Prometheus |
+
+Each dashboard states its own limits in a text panel. The honest ones: traffic exists for London
+only and carries severity but no category; "urban infrastructure" is roads, rivers and exposure,
+not power or water networks (no open feed exists); air quality is a model, not a sensor; EONET has
+stalled upstream, which the freshness tables show instead of hiding.
+
+The five use-case dashboards are generated, not hand-edited: change `scripts/build_dashboards.py`,
+run it, commit the JSON. CI fails if the files drift from the script.
 
 ## Data sources (all free, no API key)
 
@@ -153,7 +181,8 @@ ingestion/         Python connectors: live pollers + historical backfill, idempo
 flink/             Dockerfile (connectors), config.yaml (checkpointing, RocksDB, S3), sql/ (3 jobs)
 db/init/           TimescaleDB hypertables, PostGIS geometry trigger, continuous aggregate
 dbt/               analytics layer: staging, intermediate models, flood-risk marts, tests
-grafana/           provisioned datasources + dashboard
+grafana/           provisioned datasources, the overview dashboard, and the five use-case dashboards
+                   (generated: scripts/build_dashboards.py + grafana/dashboardlib.py)
 observability/     Prometheus scrape config
 scripts/           topic creation, chaos experiment, consistency check, lake queries
 docs/              runbook, measured results, roadmap
@@ -169,7 +198,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request:
 
 | Job | Checks |
 |---|---|
-| Static checks | `docker compose config`, shellcheck, SQL template placeholders (`scripts/check-sql-templates.sh`), dashboard JSON, YAML |
+| Static checks | `docker compose config`, shellcheck, SQL template placeholders (`scripts/check-sql-templates.sh`), dashboard JSON, generated dashboards up to date (`scripts/build_dashboards.py --check`), YAML |
 | Ingestion unit tests | `pytest` over the connectors' parsing logic (no network, no Kafka) |
 | Database schema | applies `db/init` twice to an empty TimescaleDB + PostGIS and asserts hypertables, the continuous aggregate, idempotent upserts and the geometry trigger (`scripts/check-db-init.sh`) |
 

@@ -10,7 +10,8 @@ left join lateral (
         s.station_id                                         as weather_station_id,
         round((st_distance(g.geom, s.geom) / 1000)::numeric, 1) as distance_km
     from (select * from {{ ref('dim_station') }}) s
-    where s.kind = 'weather_grid'
+    where s.kind = 'city_grid'
+      and 'precipitation' = any (s.metrics)
       and st_dwithin(g.geom, s.geom, {{ var('weather_radius_km') }} * 1000)
     order by st_distance(g.geom, s.geom)
     limit 1

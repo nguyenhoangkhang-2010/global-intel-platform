@@ -3,9 +3,9 @@ version: 2
 models:
   - name: dim_station
     description: >
-      Fixed-position stations (river and tide gauges, weather and air-quality grid cells, flood
-      warning areas) that reported in the last `station_active_days` days, at the position of their
-      latest reading.
+      Fixed-position stations (river and tide gauges, the Open-Meteo city grid cells, flood warning
+      areas) that reported in the last `station_active_days` days, at the position of their latest
+      reading. `metrics` lists what each reports, e.g. which cities have rainfall.
     columns:
       - name: station_id
         data_tests: [unique, not_null]
@@ -14,7 +14,7 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: [river_gauge, tide_gauge, weather_grid, air_grid, flood_model_grid, flood_warning_area, other]
+                values: [river_gauge, tide_gauge, city_grid, flood_warning_area, other]
       - name: geom
         data_tests: [not_null]
 
@@ -44,6 +44,22 @@ models:
       - name: is_stale
         data_tests: [not_null]
       - name: roads_disrupted
+        data_tests: [not_null]
+
+  - name: mart_city_exposure
+    description: >
+      One row per monitored city: the latest air quality and how many earthquakes, GDACS alerts,
+      wildfires, flood warnings and road disruptions are near it. A screening table (it counts
+      what is nearby, not what is harmed), and only as fresh as the stalest source.
+    columns:
+      - name: city
+        data_tests: [unique, not_null]
+      - name: aqi_category
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [good, moderate, unhealthy_sensitive, unhealthy, very_unhealthy, hazardous]
+      - name: hazard_kinds_present
         data_tests: [not_null]
 
   - name: mart_flood_risk_hourly

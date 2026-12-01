@@ -12,8 +12,8 @@ runs in `docker-compose.yml` today.
 | Streaming: Spark Streaming | skipped | one engine chosen on purpose; Flink gives event time + exactly-once state |
 | Storage: S3 + Iceberg | **done** | Iceberg v2 upsert tables via REST catalog (SeaweedFS instead of MinIO, see README) |
 | Database: Postgres, PostGIS, TimescaleDB | **done** | hypertable, GiST on geography, continuous aggregate |
-| Orchestration: Airflow | not built | DAGs for: backfill windows, lake compaction + snapshot expiry, dbt runs, consistency check |
-| Transformation: dbt | **done** | `mart_flood_risk` (+ hourly history), `dim_station`; 13 models, 27 data tests, 9 unit tests; PostGIS joins across gauges, warnings, rainfall and roads |
+| Orchestration: Airflow | not built | DAGs for: backfill windows, lake compaction + snapshot expiry, dbt runs, consistency check. Until then a 5-minute `dbt-refresh` loop in docker compose keeps the marts current |
+| Transformation: dbt | **done** | `mart_flood_risk` (+ hourly history), `mart_city_exposure`, `dim_station`; 14 models, 33 data tests, 9 unit tests; PostGIS joins across gauges, warnings, rainfall, roads, quakes, disasters and wildfires |
 | Governance: data quality | **partly** | in-stream rules + `dq_rejects`, plus dbt tests and source freshness on the marts; no tests on the raw observations beyond key checks |
 | Weather gap-fill | not built | the Open-Meteo archive lags 6 days and live data only exists while the connector runs, so rainfall is missing for 2026-11-22..27; fix by backfilling recent days from the forecast API (`past_days`). Until then the rain part of the flood index is silent for recent data |
 | Warning history | not available | the EA feed has no history endpoint, so warnings can only be replayed from when the connector first ran (2026-11-28) |
@@ -26,7 +26,10 @@ runs in `docker-compose.yml` today.
 | Sensor faults | partly | uncorroborated river alerts are filtered from notifications, but a plateau/step detector in the stream (with the stale-gauge rule) would stop them at the source |
 | Real notifier | not built | the webhook sink stands in for Slack / PagerDuty / e-mail; only the contact point URL changes |
 | Governance: lineage | not built | OpenLineage emitters for Flink and Airflow, Marquez UI |
-| Visualization: Grafana | **done** | maps, time series, DQ, Flink throughput and lag |
+| Visualization: Grafana | **done** | overview + one dashboard per use case (flood, air, traffic, disasters, urban infrastructure), generated from `scripts/build_dashboards.py`; every query run against the live stack by `scripts/check_dashboards.py` |
+| Traffic beyond London | not built | the only open keyless road feed integrated is TfL; the traffic dashboard says so. NYC and Chicago open data were unreachable from the dev machine |
+| Backfill after downtime | not built | nothing was ingested 2026-11-28 ~12:00 to 2026-12-01 04:00 UTC (stack not running). Sources that publish only their latest value (EA, TfL, GDACS) leave a permanent gap; Open-Meteo, USGS and NOAA could be back-filled from their history endpoints on startup |
+| EONET | stalled upstream | its API returned no events from 2026-11-28; the connector is correct and the dashboards show the source as stale. Revisit when it recovers, or replace with NASA FIRMS if reachable |
 | Visualization: Superset | not built | exploration over the Iceberg lake (Trino or DuckDB) |
 | Schema management | not built | Schema Registry + contract tests on `raw.*` and `clean.observations` |
 | Lake maintenance | not built | small files accumulate (one commit per 15 s checkpoint); needs compaction + orphan cleanup |

@@ -35,9 +35,10 @@ select
         when r.station_id like 'ea:%'   then 'river_gauge'
         when r.station_id like 'usgs:%' then 'river_gauge'
         when r.station_id like 'noaa:%' then 'tide_gauge'
-        when r.domain = 'weather'       then 'weather_grid'
-        when r.domain = 'air_quality'   then 'air_grid'
-        when r.domain = 'flood'         then 'flood_model_grid'
+        -- An Open-Meteo city reports weather, air quality and modelled river flow under ONE station
+        -- id. Classifying by the domain of its latest reading (as this model first did) split the 30
+        -- cities into 16 "weather" and 14 "air" stations depending on which feed polled last.
+        when r.source = 'open-meteo'    then 'city_grid'
         else 'other'
     end                                                        as kind,
     r.source,
