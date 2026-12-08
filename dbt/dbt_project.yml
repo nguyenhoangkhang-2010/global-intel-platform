@@ -27,6 +27,15 @@ vars:
   hourly_days: 14              # history kept by mart_flood_risk_hourly
   min_rain_hours: 18           # of the last 24 hours, rainfall needs this many to be scored
 
+  # City exposure (mart_city_exposure): how far a hazard may be to count as "near" a city.
+  exposure_window_days: 7
+  exposure_min_quake_magnitude: 5
+  exposure_quake_radius_km: 300
+  exposure_disaster_radius_km: 500
+  exposure_wildfire_radius_km: 100
+  exposure_warning_radius_km: 50
+  exposure_road_radius_m: 5000
+
   # Scoring thresholds (see macros/risk.sql)
   rel_above_normal: 1.0        # relative level: 1 = top of the station's typical range
   rel_elevated: 1.5

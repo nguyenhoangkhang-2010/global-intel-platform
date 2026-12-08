@@ -7,6 +7,9 @@
   "version": 1,
   "refresh": "30s",
   "time": { "from": "now-7d", "to": "now" },
+  "links": [
+    { "type": "dashboards", "title": "GIP dashboards", "tags": ["gip"], "asDropdown": true, "includeVars": false, "keepTime": true, "icon": "external link" }
+  ],
   "templating": {
     "list": [
       {

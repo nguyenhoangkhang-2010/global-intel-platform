@@ -141,14 +141,25 @@ docker compose run --rm dbt build --select mart_flood_risk+   # one mart and wha
 docker compose run --rm dbt build --empty --exclude tag:needs_data   # what CI runs
 ```
 
-The project is mounted, so edits need no rebuild. Marts are tables rebuilt on demand and reflect
-the data as of their `computed_at`; schedule `dbt build` to refresh them (Airflow, later).
+The project is mounted, so edits need no rebuild. Marts are tables and reflect the data as of
+their `computed_at`. The `dbt-refresh` service (part of `docker compose up`) rebuilds every model
+every 5 minutes (`DBT_REFRESH_SECONDS` to change it; a run takes about 10 s):
+
+```powershell
+docker compose logs dbt-refresh --tail 5     # last refresh and its result
+docker compose stop dbt-refresh              # freeze the marts, e.g. while editing a model
+```
+
+It runs `dbt run`, not `dbt build`: with `build`, one failing data test skips the marts downstream
+of it and they would go stale without anyone noticing. Tests stay deliberate (`dbt build`, CI).
+Airflow can take over scheduling later.
 
 | Model | What it is |
 |---|---|
 | `dim_station` | fixed stations seen in the last 3 days, at the position of their latest reading |
 | `mart_flood_risk` | CURRENT risk per London-area river gauge (85 gauges): level, official warnings, rain, roads |
 | `mart_flood_risk_hourly` | the same index per gauge and hour for the last 14 days, for replaying and evaluating it |
+| `mart_city_exposure` | per monitored city: latest AQI plus counts of nearby quakes (M5+, 300 km), GDACS Orange/Red (500 km), wildfires (100 km), flood warnings (50 km) and road disruptions (5 km). A screening table: it counts what is near, not what is harmed |
 
 The index is additive, not a trained model: water (0-3) + warning (0-4) + rain (0-3) points. Every
 threshold is a dbt var in `dbt/dbt_project.yml`, the rules live in `dbt/macros/risk.sql`, and the
@@ -179,6 +190,45 @@ Gotchas:
   release candidate pip installs the newest pre-release (1.13.0b1 was installed at first).
 - Generic tests take their parameters under `arguments:` in current dbt; the old flat form still
   parses but prints a deprecation warning.
+
+### What the city exposure mart taught
+
+- **`dim_station` split one city into two stations.** It classified an Open-Meteo city by the domain
+  of its LATEST reading, so the same city was `weather_grid` or `air_grid` depending on which feed
+  polled last (16 + 14 instead of 30), and the weather cell chosen for a gauge shifted with it.
+  Open-Meteo cities are now one kind, `city_grid`.
+- Radii and windows are dbt vars (`exposure_*` in `dbt/dbt_project.yml`). The EPA category edges
+  (50/100/150/200/300) are pinned by `assert_aqi_categories_match_epa_boundaries`.
+- A zero is only as good as the source: EONET stopped on 2026-11-28, so its wildfire count is
+  frozen. The dashboards carry a per-source freshness table for exactly this reason.
+
+## Dashboards
+
+Five use-case dashboards plus the overview, provisioned from `grafana/dashboards/`. The five are
+GENERATED so shared colours, thresholds and SQL fragments stay consistent:
+
+```powershell
+python scripts/build_dashboards.py            # rewrite grafana/dashboards/gip-*.json
+python scripts/build_dashboards.py --check    # what CI runs: files up to date, ids unique, no overlap
+python scripts/check_dashboards.py            # run every panel query through the live Grafana
+docker compose restart grafana                # not needed: Grafana re-reads the folder every 10 s
+```
+
+Edit `scripts/build_dashboards.py` (panels) or `grafana/dashboardlib.py` (panel builders, colours,
+validation), never the JSON. `check_dashboards.py` fills each dashboard variable from its own query,
+executes every SQL panel through Grafana's `/api/ds/query`, and reports errors, empty panels and
+panels slower than 2 s.
+
+Found while building them:
+- **A text column named `time` breaks a table panel** ("unable to convert data to a time field").
+  Grafana treats any column called `time` as the time axis; alias it `quake_time`.
+- **Grafana's unit `m` is minutes, not metres** (use `lengthm`).
+- **Text-valued stat panels show "No data"** unless `reduceOptions.fields` is `/.*/`.
+- **The freshness query took 8 s** with an unbounded `max(ingest_time)` over 2.4 M rows; limiting
+  the scan to the last 14 days of event time makes it ~70 ms. Sources are listed explicitly so one
+  that stops shows as `stale`, not as a missing row.
+- Gaps in charts are real: nothing was ingested from about 2026-11-28 12:00 to 2026-12-01 04:00 UTC
+  (the stack was not running), and the hourly flood index shows those hours as `no_data`.
 
 ## Alerting
 

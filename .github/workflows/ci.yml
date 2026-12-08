@@ -34,6 +34,9 @@ jobs:
             jq empty "$f" && echo "ok   $f"
           done
 
+      - name: Generated dashboards are up to date and well-formed
+        run: python scripts/build_dashboards.py --check
+
       - name: YAML files parse
         run: |
           pip install --quiet pyyaml

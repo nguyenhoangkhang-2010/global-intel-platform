@@ -1,0 +1,945 @@
+{
+  "uid": "gip-disasters",
+  "title": "GIP - Natural disasters",
+  "tags": [
+    "gip",
+    "disasters",
+    "use-case"
+  ],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "editable": true,
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "templating": {
+    "list": []
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "title": "GIP dashboards",
+      "tags": [
+        "gip"
+      ],
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": true,
+      "icon": "external link"
+    }
+  ],
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Earthquakes M5+, 7 days",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM observations WHERE metric = 'quake_magnitude' AND value >= 5 AND event_time > now() - interval '7 days'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 1,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Largest quake, 30 days (Mw)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT max(value) FROM observations WHERE metric = 'quake_magnitude' AND event_time > now() - interval '30 days'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 6
+              },
+              {
+                "color": "orange",
+                "value": 7
+              },
+              {
+                "color": "red",
+                "value": 8
+              }
+            ]
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 2,
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "GDACS Orange or Red events, 7 days",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM (SELECT DISTINCT ON (station_id) station_id, lat, lon, value, event_time FROM observations WHERE metric = 'disaster_alert_level' AND event_time > now() - interval '7 days' ORDER BY station_id, event_time DESC) l WHERE value >= 2"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 3,
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "description": "Latest alert level of each event, from the UN/EC GDACS feed."
+    },
+    {
+      "type": "stat",
+      "title": "Wildfires reported, 7 days",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(DISTINCT station_id) FROM observations WHERE metric = 'wildfire_area' AND event_time > now() - interval '7 days'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 4,
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "description": "From NASA EONET. Read together with the next tile: a 0 may only mean EONET stopped updating."
+    },
+    {
+      "type": "stat",
+      "title": "EONET last ingested (hours ago)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT coalesce(round(extract(epoch FROM now() - max(ingest_time)) / 3600), 999) FROM observations WHERE source = 'eonet' AND event_time > now() - interval '14 days'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "h",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 6
+              },
+              {
+                "color": "red",
+                "value": 24
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 5,
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "description": "EONET stopped publishing events on 2026-11-28 while this was built (its API returned none)."
+    },
+    {
+      "type": "stat",
+      "title": "Critical disaster alerts, 24 h",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM alerts WHERE severity = 'critical' AND rule_id IN ('earthquake_major', 'disaster_alert', 'wildfire_large', 'storm_severe') AND event_time > now() - interval '24 hours'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 6,
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "geomap",
+      "title": "Earthquakes, GDACS Orange/Red events and wildfires, last 7 days",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT lat, lon, value AS magnitude FROM observations WHERE metric = 'quake_magnitude' AND value >= 4.5 AND event_time > now() - interval '7 days'"
+        },
+        {
+          "refId": "B",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT station_id, lat, lon, value AS alert_level FROM (SELECT DISTINCT ON (station_id) station_id, lat, lon, value, event_time FROM observations WHERE metric = 'disaster_alert_level' AND event_time > now() - interval '7 days' ORDER BY station_id, event_time DESC) l WHERE value >= 2"
+        },
+        {
+          "refId": "C",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT DISTINCT ON (station_id) station_id, lat, lon FROM observations WHERE metric = 'wildfire_area' AND event_time > now() - interval '7 days' ORDER BY station_id, event_time DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "alert_level"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 2
+                    },
+                    {
+                      "color": "red",
+                      "value": 3
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "view": {
+          "id": "coords",
+          "lat": 15,
+          "lon": 20,
+          "zoom": 1.6
+        },
+        "basemap": {
+          "type": "osm-standard",
+          "name": "Basemap"
+        },
+        "layers": [
+          {
+            "type": "markers",
+            "name": "Earthquakes M4.5+ (size = magnitude)",
+            "tooltip": true,
+            "filterData": {
+              "id": "byRefId",
+              "options": "A"
+            },
+            "location": {
+              "mode": "coords",
+              "latitude": "lat",
+              "longitude": "lon"
+            },
+            "config": {
+              "showLegend": true,
+              "style": {
+                "size": {
+                  "fixed": 8,
+                  "field": "magnitude",
+                  "min": 4,
+                  "max": 16
+                },
+                "color": {
+                  "fixed": "orange"
+                },
+                "opacity": 0.8
+              }
+            }
+          },
+          {
+            "type": "markers",
+            "name": "GDACS Orange/Red events",
+            "tooltip": true,
+            "filterData": {
+              "id": "byRefId",
+              "options": "B"
+            },
+            "location": {
+              "mode": "coords",
+              "latitude": "lat",
+              "longitude": "lon"
+            },
+            "config": {
+              "showLegend": true,
+              "style": {
+                "size": {
+                  "fixed": 9
+                },
+                "color": {
+                  "fixed": "dark-green",
+                  "field": "alert_level"
+                },
+                "opacity": 0.8
+              }
+            }
+          },
+          {
+            "type": "markers",
+            "name": "Wildfires (EONET)",
+            "tooltip": true,
+            "filterData": {
+              "id": "byRefId",
+              "options": "C"
+            },
+            "location": {
+              "mode": "coords",
+              "latitude": "lat",
+              "longitude": "lon"
+            },
+            "config": {
+              "showLegend": true,
+              "style": {
+                "size": {
+                  "fixed": 5
+                },
+                "color": {
+                  "fixed": "dark-red"
+                },
+                "opacity": 0.8
+              }
+            }
+          }
+        ],
+        "controls": {
+          "showZoom": true,
+          "mouseWheelZoom": true,
+          "showAttribution": true
+        },
+        "tooltip": {
+          "mode": "details"
+        }
+      },
+      "id": 7,
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 14,
+        "h": 12
+      }
+    },
+    {
+      "type": "table",
+      "title": "GDACS Orange and Red events, 7 days",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT CASE split_part(station_id, ':', 2) WHEN 'EQ' THEN 'Earthquake' WHEN 'TC' THEN 'Tropical cyclone' WHEN 'FL' THEN 'Flood' WHEN 'DR' THEN 'Drought' WHEN 'VO' THEN 'Volcano' WHEN 'WF' THEN 'Wildfire' ELSE 'Other' END AS type, CASE value WHEN 3 THEN 'Red' ELSE 'Orange' END AS level, station_id AS event, to_char(event_time, 'MM-DD HH24:MI') AS updated FROM (SELECT DISTINCT ON (station_id) station_id, lat, lon, value, event_time FROM observations WHERE metric = 'disaster_alert_level' AND event_time > now() - interval '7 days' ORDER BY station_id, event_time DESC) l WHERE value >= 2 ORDER BY value DESC, event_time DESC LIMIT 30"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "level"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Red": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "Orange": {
+                        "color": "orange",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      },
+      "id": 8,
+      "gridPos": {
+        "x": 14,
+        "y": 4,
+        "w": 10,
+        "h": 12
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Earthquakes per day, by magnitude",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT date_trunc('day', event_time) AS time, CASE WHEN value >= 7 THEN 'M7+' WHEN value >= 6 THEN 'M6-6.9' WHEN value >= 5 THEN 'M5-5.9' ELSE 'M4.5-4.9' END AS metric, count(*) AS value FROM observations WHERE metric = 'quake_magnitude' AND value >= 4.5 AND $__timeFilter(event_time) GROUP BY 1, 2 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "lineWidth": 1,
+            "showPoints": "never",
+            "fillOpacity": 70,
+            "drawStyle": "bars",
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "id": 9,
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "barchart",
+      "title": "GDACS events by type, 30 days",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT CASE split_part(station_id, ':', 2) WHEN 'EQ' THEN 'Earthquake' WHEN 'TC' THEN 'Tropical cyclone' WHEN 'FL' THEN 'Flood' WHEN 'DR' THEN 'Drought' WHEN 'VO' THEN 'Volcano' WHEN 'WF' THEN 'Wildfire' ELSE 'Other' END AS type, count(*) AS events FROM (SELECT DISTINCT ON (station_id) station_id, lat, lon, value, event_time FROM observations WHERE metric = 'disaster_alert_level' AND event_time > now() - interval '30 days' ORDER BY station_id, event_time DESC) l GROUP BY 1 ORDER BY 2 DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "custom": {
+            "fillOpacity": 80
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "xField": "type",
+        "legend": {
+          "showLegend": false
+        },
+        "orientation": "horizontal"
+      },
+      "id": 10,
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "table",
+      "title": "Largest earthquakes, 30 days",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT to_char(m.event_time, 'MM-DD HH24:MI') AS quake_time, m.value AS magnitude, round(dp.value::numeric) AS depth_km, round(m.lat::numeric, 1) AS lat, round(m.lon::numeric, 1) AS lon FROM observations m LEFT JOIN observations dp ON dp.station_id = m.station_id AND dp.metric = 'quake_depth' AND dp.event_time = m.event_time WHERE m.metric = 'quake_magnitude' AND m.event_time > now() - interval '30 days' ORDER BY m.value DESC LIMIT 15"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      },
+      "id": 11,
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "table",
+      "title": "Disaster alerts in range",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT severity, rule_id, station_id, to_char(event_time, 'MM-DD HH24:MI') AS event, round(value::numeric, 2) AS value, threshold, message FROM alerts WHERE rule_id IN ('earthquake_major', 'disaster_alert', 'wildfire_large', 'storm_severe') AND $__timeFilter(event_time) ORDER BY severity_rank DESC, event_time DESC LIMIT 100"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "severity"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "critical": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "warning": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "info": {
+                        "color": "blue",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      },
+      "id": 12,
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "description": "Alerts raised by the streaming job gip-alerts (flink/sql/40_alerts.sql) in the selected time range."
+    },
+    {
+      "type": "table",
+      "title": "Source freshness (hazard sources)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT k.source, to_char(f.last_ingested, 'MM-DD HH24:MI') AS last_ingested, round(extract(epoch FROM now() - f.last_ingested) / 60) AS minutes_ago, CASE WHEN now() - f.last_ingested < interval '3 hours' THEN 'live' WHEN now() - f.last_ingested < interval '24 hours' THEN 'lagging' ELSE 'stale' END AS status, coalesce(f.records, 0) AS records_14d FROM (VALUES ('eonet'), ('gdacs'), ('noaa'), ('open-meteo'), ('tfl'), ('uk-ea'), ('usgs'), ('usgs-nwis')) k(source) LEFT JOIN (SELECT source, max(ingest_time) AS last_ingested, count(*) AS records FROM observations WHERE event_time > now() - interval '14 days' GROUP BY source) f USING (source) WHERE k.source IN ('usgs', 'gdacs', 'eonet') ORDER BY minutes_ago DESC NULLS FIRST"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "status"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "live": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "lagging": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "stale": {
+                        "color": "red",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      },
+      "id": 13,
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 6
+      },
+      "description": "Based on when the connector last stored a record. stale = no new record for 24 hours."
+    },
+    {
+      "type": "text",
+      "title": "Limits of this dashboard",
+      "options": {
+        "mode": "markdown",
+        "content": "- **EONET has stalled** (see its freshness row). Wildfire and storm counts from it are frozen; GDACS covers part of the same ground.\n- **GDACS is flaky**: it answers HTTP 204 when it has no events, which the connector treats as 'none', not an error.\n- **USGS** is fed at M2.5+ and shown here at M4.5+; small quakes are in the database but not on the map.\n- Alert levels are the issuer's (GDACS Green, Orange, Red); this platform adds no assessment of its own."
+      },
+      "id": 14,
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 6
+      }
+    }
+  ]
+}
