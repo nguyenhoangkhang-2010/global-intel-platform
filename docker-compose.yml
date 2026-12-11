@@ -247,7 +247,7 @@ services:
   # equality-delete file with each data file, so the table accumulates thousands of tiny files a day
   # and a metadata.json per commit. Every LAKE_MAINTENANCE_SECONDS this compacts them (applying the
   # deletes), expires snapshots older than LAKE_RETAIN_DAYS and removes orphaned files. One-off use:
-  #   docker compose run --rm --no-deps lake-maintenance report | run --verify | test
+  #   docker compose run --rm --no-deps lake-maintenance report | run --verify | replay ... | test
   lake-maintenance:
     build: ./lake-maintenance
     depends_on:
@@ -255,6 +255,7 @@ services:
       s3: { condition: service_healthy }
     environment:
       ICEBERG_URI: http://iceberg-rest:8181
+      KAFKA_BOOTSTRAP: kafka:9092   # for `replay`
       S3_ENDPOINT: http://s3:8333
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-gipaccess}
       S3_SECRET_KEY: ${S3_SECRET_KEY:-gipsecret}
