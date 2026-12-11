@@ -23,7 +23,7 @@ jobs:
         run: docker compose config -q
 
       - name: Shell scripts pass shellcheck
-        run: shellcheck -x scripts/*.sh flink/submit.sh
+        run: shellcheck -x scripts/*.sh flink/submit.sh lake-maintenance/entrypoint.sh
 
       - name: Every SQL template placeholder has a substitution
         run: bash scripts/check-sql-templates.sh
@@ -63,6 +63,16 @@ jobs:
       - run: pip install -r ingestion/requirements-dev.txt
       - run: python -m pytest -q
         working-directory: ingestion
+
+  lake-maintenance-tests:
+    name: Lake maintenance (Spark + Iceberg)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Builds the image the maintenance service runs and tests it inside: unit tests of the planning
+      # logic plus compaction, snapshot expiry and orphan removal on a real throwaway Iceberg table.
+      - run: docker compose build lake-maintenance
+      - run: docker compose run --rm --no-deps lake-maintenance test
 
   database-init:
     name: Database schema (TimescaleDB + PostGIS)

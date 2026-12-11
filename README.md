@@ -62,6 +62,7 @@ Everything the demo claims can be re-run:
 ./scripts/verify-consistency.ps1        # Postgres vs Iceberg: identical rows, no duplicate keys
 ./scripts/chaos-kill-taskmanager.ps1    # SIGKILL a TaskManager mid-stream, measure recovery
 ./scripts/lake.ps1 lake_stats           # Flink batch SQL over the Iceberg lake
+docker compose run --rm --no-deps lake-maintenance report   # lake file counts and metadata size
 ```
 
 ## Analytics layer (dbt)
@@ -128,6 +129,31 @@ stalled upstream, which the freshness tables show instead of hiding.
 The five use-case dashboards are generated, not hand-edited: change `scripts/build_dashboards.py`,
 run it, commit the JSON. CI fails if the files drift from the script.
 
+## Lake maintenance
+
+A streaming upsert into Iceberg leaves a trail: every checkpoint commit adds a data file, an
+equality-delete file and a `metadata.json` that lists every snapshot. Eight hundred and eighty
+commits in, the real lake held 4,391 files averaging 41 KB and 402 MB of metadata beside 178 MB of
+data. The `lake-maintenance`
+service (Spark with Iceberg's own procedures, hourly, part of `docker compose up`) compacts the
+files and folds the deletes in, expires snapshots older than 7 days and removes orphaned files.
+
+```powershell
+docker compose run --rm --no-deps lake-maintenance report         # file counts, metadata size
+docker compose run --rm --no-deps lake-maintenance run --verify   # maintain, then prove no row was lost
+```
+
+| Measured on the real lake | Before | After |
+|---|---|---|
+| Files in the table (data + delete) | 4,391 | 95 |
+| Metadata | 420 MB | 22 MB |
+| Full scan of 6.6 M rows | 60 s | 3.5 s |
+| Rows lost, damaged or duplicated | | 0 of 6,609,596 |
+
+Compaction first makes the lake *larger*: the old files stay until the snapshots that reference them
+expire. Details, the limits, and what `--verify` does on a lake that is being written to:
+[docs/results.md](docs/results.md#lake-maintenance) and [docs/runbook.md](docs/runbook.md#lake-maintenance).
+
 ## Data sources (all free, no API key)
 
 | Source | Format quirks the pipeline has to absorb |
@@ -183,6 +209,7 @@ db/init/           TimescaleDB hypertables, PostGIS geometry trigger, continuous
 dbt/               analytics layer: staging, intermediate models, flood-risk marts, tests
 grafana/           provisioned datasources, the overview dashboard, and the five use-case dashboards
                    (generated: scripts/build_dashboards.py + grafana/dashboardlib.py)
+lake-maintenance/  Spark + Iceberg image: compaction, snapshot expiry, orphan removal, verification, tests
 observability/     Prometheus scrape config
 scripts/           topic creation, chaos experiment, consistency check, lake queries
 docs/              runbook, measured results, roadmap
@@ -200,12 +227,13 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request:
 |---|---|
 | Static checks | `docker compose config`, shellcheck, SQL template placeholders (`scripts/check-sql-templates.sh`), dashboard JSON, generated dashboards up to date (`scripts/build_dashboards.py --check`), YAML |
 | Ingestion unit tests | `pytest` over the connectors' parsing logic (no network, no Kafka) |
+| Lake maintenance | builds the `lake-maintenance` image and runs its 31 tests inside it: planning logic, plus compaction, snapshot expiry, orphan removal and the damage check on a throwaway Iceberg table |
 | Database schema | applies `db/init` twice to an empty TimescaleDB + PostGIS and asserts hypertables, the continuous aggregate, idempotent upserts and the geometry trigger (`scripts/check-db-init.sh`) |
 
 Run the same checks locally:
 
 ```powershell
-docker run --rm -v "${PWD}:/mnt:ro" -w /mnt koalaman/shellcheck:stable -x scripts/*.sh flink/submit.sh
+docker run --rm -v "${PWD}:/mnt:ro" -w /mnt koalaman/shellcheck:stable -x scripts/*.sh flink/submit.sh lake-maintenance/entrypoint.sh
 & "C:\Program Files\Git\bin\bash.exe" scripts/check-sql-templates.sh
 cd ingestion; pip install -r requirements-dev.txt; python -m pytest -q
 ```
@@ -216,8 +244,8 @@ Done and verified end-to-end: ingestion, three Flink SQL jobs, TimescaleDB/PostG
 lake, Grafana, Prometheus metrics, chaos + consistency scripts.
 
 Not built yet (the original brief lists them; they are honest next steps, see
-[docs/roadmap.md](docs/roadmap.md)): Airflow orchestration, dbt marts, data lineage, Superset,
-Debezium CDC, MQTT ingestion, schema registry, cost model.
+[docs/roadmap.md](docs/roadmap.md)): replay from Iceberg, scale-out benchmark, cost model, Airflow
+orchestration, data lineage, Superset, Debezium CDC, MQTT ingestion, schema registry.
 
 Deviation from the brief: MinIO's community images can no longer be pulled (Docker Hub and Quay both
 denied access), so the S3-compatible store is SeaweedFS. All components speak plain S3, so swapping

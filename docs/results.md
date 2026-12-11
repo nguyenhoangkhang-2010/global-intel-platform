@@ -101,6 +101,51 @@ unaffected.
 The lake is ~19x smaller than the serving store. Not modeled yet: cloud cost per million
 observations (see [roadmap](roadmap.md)). Timescale native compression is not enabled.
 
+## Lake maintenance
+
+Measured on the real lake (`gip.observations`, 2026-12-08, first maintenance run; the streaming jobs
+kept writing throughout). Reproduce with `docker compose run --rm --no-deps lake-maintenance report`
+before and after, `run --verify`, and `bench`.
+
+Why it is needed: on a day the stack ran, `gip-lake` made about 40 commits and 150 new files an
+hour (a data file and an equality-delete file per commit), roughly 3,600 files a day, and each
+commit wrote a `metadata.json` of ~450 KB listing every snapshot.
+
+| | Before | After | Change |
+|---|---|---|---|
+| Snapshots | 880 | 29 | -97 % |
+| Data files + delete files in the table | 2,119 + 2,272 = 4,391 | 95 + 0 = 95 | -98 % |
+| Rows held in data files | 11.63 M | 6.65 M | 4.99 M superseded versions dropped |
+| `metadata.json` files | 881 files, 401.7 MB | 21 files, 17.9 MB | -96 % |
+| All metadata (json, manifests, lists) | 420 MB | 22 MB | -95 % |
+| Manifests | 1,324 | 306 | -77 % |
+| Full scan of 6.6 M rows (closed months) | 60.3 s cold, 37.5 s warm | 3.5 s cold, 2.6 s warm | 17x / 14x faster |
+| Data objects in S3 | 4,391 files, 178 MB | 4,486 files, 244 MB | +66 MB for now (see below) |
+
+- Metadata was the bigger cost: 402 MB of `metadata.json` next to 178 MB of data, because the
+  catalog never deleted the one it writes per commit. Setting two table properties stops that;
+  expiry and orphan removal cleared the backlog (780 old files). After the run the count stays at
+  21-22 through further commits.
+- The data objects went *up*: compaction wrote 95 new files (66 MB) while the 4,391 old ones stay
+  referenced by the snapshots kept for time travel. They are deleted when those snapshots pass the
+  7-day retention. The saving in data is therefore a week away; the saving in metadata and reads is
+  immediate.
+- Run time on the 178 MB lake: compaction 82.5 s (rewrote 2,119 files), expiry 17 s, orphans 3.6 s.
+  A later scheduled cycle on the already compacted lake took ~19 s (8 files into 3, 4 delete files
+  dropped). The service is capped at 3 GB; both fit.
+- Nothing lost: compared by primary key with the snapshot taken before compaction, 6,609,596 rows of
+  the closed months were unchanged, and 0 were corrupted, lost or invented, with 0 duplicate keys
+  (so every equality delete was applied exactly once). A second run on the compacted lake gave the
+  same verdict, 23.5 s to compare. One earlier comparison saw a single row differ: a live writer had
+  re-ingested it after the baseline, which the comparison classifies as an update, not damage.
+
+Limits: the 95 live files average 0.7 MB, because `(domain, month)` partitions split 66 MB across
+94 partitions (5 domains, up to 26 months); that is a partitioning question, not a maintenance one
+(see the [roadmap](roadmap.md)). The
+unit tests use position deletes because Spark cannot write equality deletes; folding Flink's
+equality deletes is proven by this live run, not by the test suite. Peak memory and the effect of a
+compaction conflicting with a busy writer were not measured: no group failed in either run.
+
 ## Data quality
 
 | Mechanism | Evidence |
