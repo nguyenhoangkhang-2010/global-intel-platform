@@ -372,6 +372,39 @@ To re-run the whole pipeline from raw (for example after fixing a normalization 
 `gip-normalize` and `gip-serve`, resubmit with a new `GROUP_SUFFIX` and `earliest-offset`. Sinks are
 idempotent, so previously written rows are overwritten, not duplicated.
 
+## Replay from the lake (Iceberg, with time travel)
+
+Use this to evaluate a model or rule on history, or on the lake as it was at an earlier time, without
+touching the live jobs or sinks. It writes to a scratch topic (created with 7 days of retention):
+
+```powershell
+docker compose run --rm --no-deps lake-maintenance replay --topic replay.try1 --dry-run     # count only
+docker compose run --rm --no-deps lake-maintenance replay --topic replay.try1 --verify      # send, read back, compare
+```
+
+| Option | Meaning |
+|---|---|
+| `--as-of 2026-12-09T08:00` | the table as of the latest snapshot committed at or before that time (UTC) |
+| `--snapshot-id N` | exactly that snapshot (the id is in every `RESULT` line; use it to repeat a replay) |
+| `--from` / `--to` | event-time window, start inclusive, end exclusive |
+| `--domain a,b` / `--metric x,y` | filters; domain and month prune partitions |
+| `--speed 3600` | seconds of event time per wall second (default `max`) |
+| `--verify` | afterwards read exactly the offsets written and compare count and content checksum |
+
+The whole replay reads one snapshot, so it is consistent even while `gip-lake` keeps committing.
+Messages carry the lake's original `event_time` and `ingest_time`, plus `replay-id` and `snapshot-id`
+headers. `clean.observations`, `alerts` and `raw.*` are refused as targets: sending history into them
+would hand it to the running jobs (`--allow-live-topic` overrides, on purpose a long flag).
+
+To run a job over a replay, copy its source table, point `topic` at the replay topic, give it its
+own `properties.group.id` and write to a scratch sink; do not reuse a live group.
+
+Limits: time travel reaches back only as far as the oldest retained snapshot (7 days, set by
+`LAKE_RETAIN_DAYS`); asking for an older time fails and prints that snapshot's time. A timestamp
+between commits resolves to the latest earlier snapshot, so a quiet period returns the same snapshot
+for different `--as-of` values. Delete a replay topic when done:
+`docker compose exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --delete --topic replay.try1`.
+
 ## Bulk loads and event-time windows
 
 Flink's hourly windows (`obs_1h`) drop events that arrive behind the watermark. A bulk replay

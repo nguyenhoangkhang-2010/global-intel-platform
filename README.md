@@ -154,6 +154,25 @@ Compaction first makes the lake *larger*: the old files stay until the snapshots
 expire. Details, the limits, and what `--verify` does on a lake that is being written to:
 [docs/results.md](docs/results.md#lake-maintenance) and [docs/runbook.md](docs/runbook.md#lake-maintenance).
 
+## Replay from the lake
+
+Kafka's log is the system of record here, but retention is a policy and the lake is the long-term
+copy. `lake-maintenance replay` reads `lake.gip.observations` back through Iceberg and re-emits it
+into a scratch Kafka topic in event-time order, keyed by station like `clean.observations`, so any
+consumer (a Flink job, a model, a rule under test) can be pointed at it.
+
+```powershell
+# the whole lake as it is now, read back and checked against what was sent
+docker compose run --rm --no-deps lake-maintenance replay --topic replay.try1 --verify
+# the lake as it was at a point in time (snapshot time travel), one domain, paced at 1 h of data per second
+docker compose run --rm --no-deps lake-maintenance replay --topic replay.try2 --as-of 2026-12-09T08:00 --domain flood --speed 3600
+```
+
+Measured on the real lake: 6,666,168 observations replayed in 230 s (29,000 per second), read back
+from the topic with the same count and content checksum; a second replay of the same snapshot gave
+the same checksum. Time travel reaches back as far as the retained snapshots (7 days).
+[docs/results.md](docs/results.md#replay-from-the-lake) has the numbers and the limits.
+
 ## Data sources (all free, no API key)
 
 | Source | Format quirks the pipeline has to absorb |
@@ -209,7 +228,8 @@ db/init/           TimescaleDB hypertables, PostGIS geometry trigger, continuous
 dbt/               analytics layer: staging, intermediate models, flood-risk marts, tests
 grafana/           provisioned datasources, the overview dashboard, and the five use-case dashboards
                    (generated: scripts/build_dashboards.py + grafana/dashboardlib.py)
-lake-maintenance/  Spark + Iceberg image: compaction, snapshot expiry, orphan removal, verification, tests
+lake-maintenance/  Spark + Iceberg image: compaction, snapshot expiry, orphan removal, verification,
+                   replay from the lake with time travel, tests
 observability/     Prometheus scrape config
 scripts/           topic creation, chaos experiment, consistency check, lake queries
 docs/              runbook, measured results, roadmap
@@ -227,7 +247,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request:
 |---|---|
 | Static checks | `docker compose config`, shellcheck, SQL template placeholders (`scripts/check-sql-templates.sh`), dashboard JSON, generated dashboards up to date (`scripts/build_dashboards.py --check`), YAML |
 | Ingestion unit tests | `pytest` over the connectors' parsing logic (no network, no Kafka) |
-| Lake maintenance | builds the `lake-maintenance` image and runs its 31 tests inside it: planning logic, plus compaction, snapshot expiry, orphan removal and the damage check on a throwaway Iceberg table |
+| Lake maintenance | builds the `lake-maintenance` image and runs its 61 tests inside it: planning logic, plus compaction, snapshot expiry, orphan removal, the damage check and replay (time travel, windows, filters, one pinned snapshot) on a throwaway Iceberg table |
 | Database schema | applies `db/init` twice to an empty TimescaleDB + PostGIS and asserts hypertables, the continuous aggregate, idempotent upserts and the geometry trigger (`scripts/check-db-init.sh`) |
 
 Run the same checks locally:
@@ -244,7 +264,7 @@ Done and verified end-to-end: ingestion, three Flink SQL jobs, TimescaleDB/PostG
 lake, Grafana, Prometheus metrics, chaos + consistency scripts.
 
 Not built yet (the original brief lists them; they are honest next steps, see
-[docs/roadmap.md](docs/roadmap.md)): replay from Iceberg, scale-out benchmark, cost model, Airflow
+[docs/roadmap.md](docs/roadmap.md)): scale-out benchmark, cost model, Airflow
 orchestration, data lineage, Superset, Debezium CDC, MQTT ingestion, schema registry.
 
 Deviation from the brief: MinIO's community images can no longer be pulled (Docker Hub and Quay both

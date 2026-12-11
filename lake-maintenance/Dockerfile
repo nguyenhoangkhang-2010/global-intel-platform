@@ -15,7 +15,7 @@ RUN chmod 644 /opt/spark/jars/iceberg-*.jar \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY maintain.py bench_read.py entrypoint.sh pytest.ini ./
+COPY maintain.py bench_read.py replay.py entrypoint.sh pytest.ini ./
 COPY tests ./tests
 
 USER spark

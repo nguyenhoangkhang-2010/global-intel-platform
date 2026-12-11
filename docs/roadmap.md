@@ -37,7 +37,9 @@ runs in `docker-compose.yml` today.
 | Flink checkpoint retention | not built | `RETAIN_ON_CANCELLATION` keeps every cancelled job's last checkpoint under `s3://lakehouse/flink/checkpoints` (238 objects, 130 MB when measured) and nothing ever deletes them; needs an S3 lifecycle rule or a cleanup that keeps the newest per running job |
 | Lake health in Grafana | not built | `lake-maintenance report` prints file counts and metadata size, but they are not stored as a time series, so there is no dashboard of small-file growth or maintenance duration |
 | Maintenance vs. Iceberg 1.9 limits | known | the SQL `remove_orphan_files` cannot list `s3://` (no Hadoop filesystem) and the REST fixture rejects metadata-table paths (`$files`); both are worked around in `lake-maintenance/maintain.py`. Revisit when moving to Iceberg 1.10 / a production REST catalog |
-| Replay from the lake | **partly** | rebuild any sink from Kafka works and is exercised; replay *from Iceberg* with snapshot time-travel for model evaluation is not built |
+| Replay from the lake | **done** | `lake-maintenance replay` re-emits the lake at a chosen snapshot (`--as-of`, `--snapshot-id`) into a scratch Kafka topic, in event-time order; 6.67 M rows in 230 s, read back with an identical checksum, and a second replay of the same snapshot matched ([results](results.md#replay-from-the-lake)) |
+| Replay: consume it | not built | nothing yet consumes a replay topic: a Flink job variant that reads `replay.*` into scratch sinks (to back-test a rule or score a model on a past snapshot) and a measured run with `--speed` |
+| Replay: longer time travel | not built | reach is the 7-day snapshot retention; keeping tagged snapshots (Iceberg tags/branches) for chosen dates would allow evaluating against fixed historical states |
 | Cost of processing | not built | measure CPU-seconds and bytes per million observations, extrapolate to cloud pricing |
 | Multi-broker HA | not built | single broker, single TaskManager, no JobManager HA |
 
@@ -56,7 +58,7 @@ runs in `docker-compose.yml` today.
 
 ## Suggested order
 
-1. Replay-from-Iceberg (completes "replayability"); lake maintenance and the dbt marts are done.
+1. Replay-from-Iceberg, lake maintenance and the dbt marts are done.
 2. Scale-out benchmark and cost model (completes "throughput" and "cost").
 3. Airflow orchestration around the maintenance and dbt loops.
 4. Lineage (OpenLineage) and Superset.

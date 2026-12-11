@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Entry point of the lake-maintenance image. One-shot commands and the timed loop share it.
-#   report | compact | expire | orphans | run | compare | bench | loop | test
+#   report | compact | expire | orphans | run | compare | bench | replay | loop | test
 set -euo pipefail
 
 SPARK_HOME="${SPARK_HOME:-/opt/spark}"
@@ -32,6 +32,9 @@ case "$cmd" in
   bench)
     spark_run bench_read.py "$@"
     ;;
+  replay)
+    spark_run replay.py "$@"
+    ;;
   loop)
     echo "lake maintenance every ${INTERVAL} s"
     while true; do
@@ -45,7 +48,7 @@ case "$cmd" in
     cd /app && exec python3 -m pytest -q "$@"
     ;;
   *)
-    echo "usage: report | compact | expire | orphans | run [--verify] [--dry-run] | compare --snapshot-id N | bench | loop | test"
+    echo "usage: report | compact | expire | orphans | run [--verify] [--dry-run] | compare --snapshot-id N | bench | replay --topic T ... | loop | test"
     exit 2
     ;;
 esac

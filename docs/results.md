@@ -146,6 +146,39 @@ unit tests use position deletes because Spark cannot write equality deletes; fol
 equality deletes is proven by this live run, not by the test suite. Peak memory and the effect of a
 compaction conflicting with a busy writer were not measured: no group failed in either run.
 
+## Replay from the lake
+
+`lake-maintenance replay` reads `lake.gip.observations` at one Iceberg snapshot and writes it to a
+Kafka topic (2026-12-11, real lake, single local Spark process, one Python producer).
+
+| | Full replay 1 | Full replay 2 (same snapshot) |
+|---|---|---|
+| Snapshot | 1734683294755141439 (committed 18:33:01Z) | the same |
+| Messages sent | 6,666,168 | 6,666,168 |
+| Time to send | 229.6 s (29,034 per second) | 202.9 s (32,854 per second) |
+| Delivery failures | 0 | 0 |
+| Topic read back (count, checksum) | 6,666,168, `4fafb531df949cb8` | 6,666,168, `4fafb531df949cb8` |
+| Checksum of what left the lake | `4fafb531df949cb8` | `4fafb531df949cb8` |
+
+The checksum is the sum of a 64-bit hash of every key and value, so it does not depend on order or
+partitioning: it catches a lost, duplicated or altered message. Reading 6.7 M messages back took about
+50 s. Both topics were deleted afterwards.
+
+Time travel, counted with `--dry-run`:
+- `--as-of 2026-12-11T12:00` and `--as-of 2026-12-10T12:00` both resolved to the snapshot committed
+  2026-12-09T08:28:05Z: 6,657,888 rows, against 6,666,168 at the replay above. The table had no
+  commit in between (I did not look into why), so the replay is the table as it stood then.
+- `--as-of 2026-12-06` and earlier are refused: the oldest retained snapshot is 2026-12-08T18:47:34Z,
+  because snapshot expiry (7 days, run hourly) removes older ones. Time travel is bounded by that
+  setting, not by the lake's content, which reaches back to 2024-11-27.
+
+What was not measured: a replay paced with `--speed` against a running consumer; a Flink job or a
+model consuming a replay topic; peak memory (the run fits in the service's 3 GB limit); behaviour of
+a replay while `lake-maintenance` expires the snapshot it is reading (not tested; the 7-day expiry
+makes it unlikely for a replay that takes minutes, but a very recent snapshot is the safe choice). The replay is in event-time order within each
+partition, which should avoid the watermark drops that a Kafka replay causes (see above), but that
+is a design intent, not a result.
+
 ## Data quality
 
 | Mechanism | Evidence |
