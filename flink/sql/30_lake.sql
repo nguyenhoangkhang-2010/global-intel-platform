@@ -48,7 +48,12 @@ CREATE TABLE IF NOT EXISTS lake.gip.observations (
   'write.parquet.compression-codec' = 'zstd',
   -- Small row groups + monthly partitions keep per-writer memory bounded. Daily partitions with the
   -- default 128 MB row groups OOM'd a 1-year backfill (hundreds of concurrently open writers).
-  'write.parquet.row-group-size-bytes' = '4194304'
+  'write.parquet.row-group-size-bytes' = '4194304',
+  -- Every commit writes a new metadata.json that lists all live snapshots. Without these two the
+  -- catalog never deletes the old ones: 881 of them took 402 MB beside 178 MB of data. (The
+  -- lake-maintenance service also sets them on a table created before they were here.)
+  'write.metadata.delete-after-commit.enabled' = 'true',
+  'write.metadata.previous-versions-max' = '20'
 );
 
 INSERT INTO lake.gip.observations

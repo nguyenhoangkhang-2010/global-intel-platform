@@ -243,6 +243,29 @@ services:
         done
     restart: unless-stopped
 
+  # Keeps the Iceberg lake healthy. gip-lake commits on every checkpoint and, in upsert mode, adds an
+  # equality-delete file with each data file, so the table accumulates thousands of tiny files a day
+  # and a metadata.json per commit. Every LAKE_MAINTENANCE_SECONDS this compacts them (applying the
+  # deletes), expires snapshots older than LAKE_RETAIN_DAYS and removes orphaned files. One-off use:
+  #   docker compose run --rm --no-deps lake-maintenance report | run --verify | test
+  lake-maintenance:
+    build: ./lake-maintenance
+    depends_on:
+      iceberg-rest: { condition: service_healthy }
+      s3: { condition: service_healthy }
+    environment:
+      ICEBERG_URI: http://iceberg-rest:8181
+      S3_ENDPOINT: http://s3:8333
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-gipaccess}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-gipsecret}
+      LAKE_MAINTENANCE_SECONDS: ${LAKE_MAINTENANCE_SECONDS:-3600}
+      LAKE_RETAIN_DAYS: ${LAKE_RETAIN_DAYS:-7}
+      LAKE_RETAIN_LAST: ${LAKE_RETAIN_LAST:-10}
+      LAKE_ORPHAN_AGE_HOURS: ${LAKE_ORPHAN_AGE_HOURS:-72}
+    command: ["loop"]
+    mem_limit: 3g
+    restart: unless-stopped
+
   # ------------------------------------------------------------------ Alert notifications
   # Stand-in for Slack / PagerDuty: Grafana's contact point posts here (see alerting/sink).
   alert-sink:

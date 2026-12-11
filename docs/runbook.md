@@ -296,6 +296,59 @@ arrived after the job had caught up, and the alerts that looked live were a back
 waited 78 minutes because the job had just started), so no figure is claimed. The path is the same
 as `gip-serve`, whose measured latency is about 0.5 s.
 
+## Lake maintenance
+
+`gip-lake` commits to Iceberg on every Flink checkpoint, and in upsert mode each commit adds a data
+file and an equality-delete file. Measured on this lake (a day the stack ran): about 40 commits and
+150 new files an hour, roughly 3,600 files a day, each commit also writing a new `metadata.json`
+that lists every snapshot (450 KB and growing). Left alone, reads slow down (every file has to be
+opened and every delete applied) and metadata outgrows the data (402 MB against 178 MB).
+
+The `lake-maintenance` service (part of `docker compose up`) runs once an hour. Its steps, in this
+order because each releases what the next can remove:
+
+| Step | What it does |
+|---|---|
+| properties | sets `write.metadata.delete-after-commit.enabled` and `previous-versions-max=20`, so the catalog deletes old `metadata.json` itself (only if the table lacks them) |
+| compact | `rewrite_data_files` (bin-pack, 128 MB target): merges small files, applies equality and position deletes, drops delete files nothing refers to, commits in several steps so a conflict with the writer loses one group, not all; then `rewrite_manifests` |
+| expire | `expire_snapshots`: removes snapshots older than 7 days (keeps at least 10), which also frees the manifests they alone used. Time travel therefore reaches back 7 days |
+| orphans | removes files no snapshot refers to and that are older than 72 h (leftovers of failed commits, old `metadata.json`). Never younger: a checkpoint's files look orphaned until its commit lands, so ages under 1 h are refused |
+
+```powershell
+docker compose run --rm --no-deps lake-maintenance report            # file counts and metadata size, no Spark
+docker compose run --rm --no-deps lake-maintenance orphans --dry-run # what would be deleted
+docker compose run --rm --no-deps lake-maintenance run --verify      # everything, then prove no row was lost
+docker compose run --rm --no-deps lake-maintenance compare --snapshot-id <id>
+docker compose run --rm --no-deps lake-maintenance bench             # same scan before vs after compaction
+docker compose run --rm --no-deps lake-maintenance test              # 31 tests in the image
+docker compose logs lake-maintenance --tail 40                       # the last scheduled run
+docker compose stop lake-maintenance                                 # pause it
+```
+
+Knobs (environment, see `docker-compose.yml`): `LAKE_MAINTENANCE_SECONDS` (3600), `LAKE_RETAIN_DAYS` (7),
+`LAKE_RETAIN_LAST` (10), `LAKE_ORPHAN_AGE_HOURS` (72), `LAKE_TARGET_FILE_MB` (128). The one-off
+commands also take `--retain-days`, `--retain-last`, `--orphan-age-hours`, `--where`.
+
+How `--verify` decides nothing was lost. A checksum of the whole table is the obvious check and it is
+wrong on a live lake: a source re-delivers a record, the upsert replaces the row (new `ingest_time`,
+sometimes a revised value) and the checksum moves, even in months that are closed. So rows are
+matched by primary key against the snapshot taken when the run started and sorted into *unchanged*,
+*updated since* (its current version was ingested after the baseline: a writer did it), *added
+since*, and the three that mean damage: *corrupted* (changed, yet not newer than the baseline),
+*lost* and *invented*. Plus duplicate keys, which would mean an equality delete was missed. The run
+exits 2 on any damage. This was found the hard way: the first benchmark compared checksums and
+reported a mismatch that turned out to be one row re-ingested after the baseline.
+
+Expect the space used to rise at first. Compaction writes new files, but the old ones stay
+referenced by the snapshots kept for time travel and are deleted only when those expire (7 days).
+The metadata shrinks at once; the data shrinks a week later.
+
+After a compaction pass a few delete files can remain: the ones from the newest commit cannot be
+proven dead until the data they refer to is rewritten again, which happens at the next pass that
+finds more than one file in that partition. They apply to nothing.
+
+What it did on the real lake: see [results.md](results.md#lake-maintenance).
+
 ## Replay / rebuild a sink from Kafka
 
 `raw.*` and `clean.observations` have infinite retention, so any sink can be rebuilt from the log:
@@ -364,6 +417,9 @@ FROM observations WHERE processed_at > now() - interval '30 minutes';
 | `InaccessibleObjectException ... java.util` in Iceberg writer | custom `env.java.opts.all` replaced Flink's Java 17 `--add-opens` list | the list is restored in `flink/config.yaml` |
 | `NoResourceAvailableException`, or an ad-hoc batch query hangs | all task slots taken by streaming jobs | `taskmanager.numberOfTaskSlots` is 10 and the four jobs use 7 (alerts runs at parallelism 1). It was 8 slots for 4 jobs at parallelism 2 each until the alerts job arrived and left none free: keep spare slots for queries |
 | `OutOfMemoryError: Java heap space` in the Iceberg writer on a long backfill | daily partitions x 128 MB Parquet row groups = hundreds of open writers | monthly partitions + 4 MB row groups (`30_lake.sql`) |
-| An ad-hoc Iceberg query kills the TaskManager and every streaming job restarts | the Iceberg source infers one task per data file (100 on this lake), exhausting the heap shared with the streaming jobs | `flink/sql/adhoc` queries set `table.exec.iceberg.infer-source-parallelism` to false; jobs recover from their checkpoints. The real fix is fewer, larger files (lake maintenance) |
+| An ad-hoc Iceberg query kills the TaskManager and every streaming job restarts | the Iceberg source infers one task per data file (100 on this lake), exhausting the heap shared with the streaming jobs | `flink/sql/adhoc` queries set `table.exec.iceberg.infer-source-parallelism` to false; jobs recover from their checkpoints. The real fix is fewer, larger files: the `lake-maintenance` service compacts them hourly |
+| Flink SQL on `lake.gip.\`observations$files\`` fails with `Suspicious Path Character` | the REST catalog server (Jetty 12) rejects the `%1F` namespace separator that Iceberg puts in the path when it tries the metadata table as a table of its own | read file and snapshot figures from the catalog's JSON and the bucket listing instead: `lake-maintenance report` |
+| `remove_orphan_files` fails with `No FileSystem for scheme "s3"` | Iceberg 1.9.2's SQL procedure lists files through a Hadoop filesystem and the Spark image has none for `s3://` | `maintain.py` lists the bucket with boto3 and hands the list to Iceberg's action (`compareToFileList`); Iceberg still decides what is referenced |
+| `docker compose` says the daemon is not running, or every container shows `Exited (137/143)` together | Docker Desktop's engine restarted (it did several times while this was built, with other projects on the same engine) | start Docker Desktop, then `docker compose up -d`. Volumes persist, `flink-submit` resubmits the jobs and they continue from the committed Kafka offsets (sinks are idempotent). Whatever sources published while it was down is missed unless they keep history (see "Backfill after downtime" in the roadmap) |
 | `s3-init` fails on second `up` | `create-bucket` is not idempotent | script checks `head-bucket` first |
 | Port already allocated | another project owns 3000/9090 | Grafana is on 3001, Prometheus on 9095 |
