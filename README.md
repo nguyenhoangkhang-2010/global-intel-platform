@@ -173,6 +173,28 @@ from the topic with the same count and content checksum; a second replay of the 
 the same checksum. Time travel reaches back as far as the retained snapshots (7 days).
 [docs/results.md](docs/results.md#replay-from-the-lake) has the numbers and the limits.
 
+## Scale-out benchmark
+
+Does adding workers add throughput? `scripts/bench_scaleout.py` starts a separate, throw-away Flink
+cluster (compose profile `bench`) of identical 1-vCPU workers, points a bounded job at a fixed Kafka
+topic holding 1.75 M observations replayed from the lake, and times it at 1, 2 and 3 workers.
+
+```powershell
+docker compose run --rm --no-deps lake-maintenance replay --topic bench.even --key obs_id --from 2026-10-01 --partitions 12 --verify
+python scripts/bench_scaleout.py --workers 1,2,3 --workloads aggregate,dedup --reps 5 --duplicates 32
+```
+
+| Workload (median of 5 runs) | 1 worker | 2 workers | 3 workers |
+|---|---|---|---|
+| `dedup` (keyed state in RocksDB, two shuffles) | 43 k rows/s | 76 k (1.8x) | 99 k (2.3x) |
+| `aggregate` (hourly event-time windows) | 30 k rows/s | 65 k | 57 k, range 26-92 k |
+
+The state-heavy workload scales sub-linearly but cleanly (workers stay at 87-98 % CPU). The window
+workload does not: its workers sit at 40-60 % CPU from 2 workers on and the runs vary two- to
+threefold, and I could not find out why (checkpointing, key skew, Kafka and watermark alignment were
+tested and ruled out). Single machine, live stack running alongside, 3 workers at most:
+[docs/results.md](docs/results.md#scale-out) has the full tables and what they do not show.
+
 ## Data sources (all free, no API key)
 
 | Source | Format quirks the pipeline has to absorb |
@@ -223,7 +245,8 @@ Data © Open-Meteo (CC BY 4.0), USGS (public domain), Transport for London and E
 ```
 config/            cities.yaml (monitored locations), s3.json (object-store credentials, dev only)
 ingestion/         Python connectors: live pollers + historical backfill, idempotent Kafka producer
-flink/             Dockerfile (connectors), config.yaml (checkpointing, RocksDB, S3), sql/ (3 jobs)
+flink/             Dockerfile (connectors), config.yaml (checkpointing, RocksDB, S3), sql/ (4 jobs),
+                   sql/bench/ (the scale-out benchmark's workloads)
 db/init/           TimescaleDB hypertables, PostGIS geometry trigger, continuous aggregate
 dbt/               analytics layer: staging, intermediate models, flood-risk marts, tests
 grafana/           provisioned datasources, the overview dashboard, and the five use-case dashboards
@@ -231,8 +254,9 @@ grafana/           provisioned datasources, the overview dashboard, and the five
 lake-maintenance/  Spark + Iceberg image: compaction, snapshot expiry, orphan removal, verification,
                    replay from the lake with time travel, tests
 observability/     Prometheus scrape config
-scripts/           topic creation, chaos experiment, consistency check, lake queries
-docs/              runbook, measured results, roadmap
+scripts/           topic creation, chaos experiment, consistency check, lake queries,
+                   scale-out benchmark (bench_scaleout.py, tests in scripts/tests)
+docs/              runbook, measured results, roadmap; benchmarks/ holds every benchmark run as JSON
 .gitattributes     keeps shell scripts LF so they run inside Linux containers
 ```
 
@@ -245,9 +269,9 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request:
 
 | Job | Checks |
 |---|---|
-| Static checks | `docker compose config`, shellcheck, SQL template placeholders (`scripts/check-sql-templates.sh`), dashboard JSON, generated dashboards up to date (`scripts/build_dashboards.py --check`), YAML |
+| Static checks | `docker compose config`, shellcheck, SQL template placeholders (`scripts/check-sql-templates.sh`), dashboard JSON, generated dashboards up to date (`scripts/build_dashboards.py --check`), YAML, the scale-out runner's tests (`scripts/tests`) |
 | Ingestion unit tests | `pytest` over the connectors' parsing logic (no network, no Kafka) |
-| Lake maintenance | builds the `lake-maintenance` image and runs its 61 tests inside it: planning logic, plus compaction, snapshot expiry, orphan removal, the damage check and replay (time travel, windows, filters, one pinned snapshot) on a throwaway Iceberg table |
+| Lake maintenance | builds the `lake-maintenance` image and runs its 65 tests inside it: planning logic, plus compaction, snapshot expiry, orphan removal, the damage check and replay (time travel, windows, filters, one pinned snapshot) on a throwaway Iceberg table |
 | Database schema | applies `db/init` twice to an empty TimescaleDB + PostGIS and asserts hypertables, the continuous aggregate, idempotent upserts and the geometry trigger (`scripts/check-db-init.sh`) |
 
 Run the same checks locally:
@@ -264,7 +288,7 @@ Done and verified end-to-end: ingestion, three Flink SQL jobs, TimescaleDB/PostG
 lake, Grafana, Prometheus metrics, chaos + consistency scripts.
 
 Not built yet (the original brief lists them; they are honest next steps, see
-[docs/roadmap.md](docs/roadmap.md)): scale-out benchmark, cost model, Airflow
+[docs/roadmap.md](docs/roadmap.md)): cost model, Airflow
 orchestration, data lineage, Superset, Debezium CDC, MQTT ingestion, schema registry.
 
 Deviation from the brief: MinIO's community images can no longer be pulled (Docker Hub and Quay both

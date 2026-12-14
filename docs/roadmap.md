@@ -40,6 +40,10 @@ runs in `docker-compose.yml` today.
 | Replay from the lake | **done** | `lake-maintenance replay` re-emits the lake at a chosen snapshot (`--as-of`, `--snapshot-id`) into a scratch Kafka topic, in event-time order; 6.67 M rows in 230 s, read back with an identical checksum, and a second replay of the same snapshot matched ([results](results.md#replay-from-the-lake)) |
 | Replay: consume it | not built | nothing yet consumes a replay topic: a Flink job variant that reads `replay.*` into scratch sinks (to back-test a rule or score a model on a past snapshot) and a measured run with `--speed` |
 | Replay: longer time travel | not built | reach is the 7-day snapshot retention; keeping tagged snapshots (Iceberg tags/branches) for chosen dates would allow evaluating against fixed historical states |
+| Scale-out benchmark | **done, partly** | `scripts/bench_scaleout.py` on a throw-away Flink cluster: state-heavy work scales 1.8x on 2 workers and 2.3x on 3 (87 % CPU) ([results](results.md#scale-out)) |
+| Scale-out: window workload | open | the hourly-window aggregate does not use its workers beyond 1 (40-60 % CPU, 2-4x run-to-run spread); five hypotheses ruled out, cause unknown. Next: look at RocksDB state I/O and per-operator busy time in the Flink UI during a run |
+| Scale-out: more than 3 workers | not built | needs more memory than the 12 GB Docker VM has next to the live stack, or another machine; also several Kafka partitions per broker and a second broker |
+| Inconsistent Iceberg reads | open | five reads of one pinned snapshot returned extra rows on 2026-12-12 (18 later repeats were clean); `replay` now detects it, the cause (Iceberg 1.9.2 equality-delete read, or the S3 store under load) is not known |
 | Cost of processing | not built | measure CPU-seconds and bytes per million observations, extrapolate to cloud pricing |
 | Multi-broker HA | not built | single broker, single TaskManager, no JobManager HA |
 
@@ -59,7 +63,7 @@ runs in `docker-compose.yml` today.
 ## Suggested order
 
 1. Replay-from-Iceberg, lake maintenance and the dbt marts are done.
-2. Scale-out benchmark and cost model (completes "throughput" and "cost").
+2. Cost model (completes "cost"); the scale-out benchmark is done.
 3. Airflow orchestration around the maintenance and dbt loops.
 4. Lineage (OpenLineage) and Superset.
 5. MQTT and Debezium if the narrative needs them.

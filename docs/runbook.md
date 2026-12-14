@@ -405,6 +405,41 @@ between commits resolves to the latest earlier snapshot, so a quiet period retur
 for different `--as-of` values. Delete a replay topic when done:
 `docker compose exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --delete --topic replay.try1`.
 
+## Scale-out benchmark
+
+Measures throughput against the number of Flink workers, in a separate cluster so it never touches
+the live jobs (`docker compose --profile bench`: `bench-jobmanager`, REST on `localhost:8082`, and
+`bench-taskmanager` replicas, each 1 slot, 1 vCPU, 1.25 GB).
+
+```powershell
+# once: the input, a fixed topic of 12 equal partitions (about 1 minute for 1.75 M rows)
+docker compose run --rm --no-deps lake-maintenance replay --topic bench.even --key obs_id --from 2026-10-01 --partitions 12 --verify
+python scripts/bench_scaleout.py --dry-run                        # check the topic and print the plan
+python scripts/bench_scaleout.py --workers 1,2,3 --workloads aggregate,dedup --reps 5 --duplicates 32
+```
+
+Each run reads the topic from the start to the end offsets it had when the job began, then ends, so
+`rows / (RUNNING to FINISHED)` is the throughput. `--duplicates 32` is the number of messages in
+this particular topic that repeat an earlier `obs_id` (see results.md); the dedup workload must drop
+exactly that many. The runner prints a table, writes every run to `docs/benchmarks/*.json`
+(rewritten after each run, so a crash keeps what was done) and removes the bench cluster at the end
+(`--keep` leaves it up). Other options: `--checkpoint-interval "24 h"` (checkpointing effectively
+off), `--topic bench.skew` (a copy keyed by station, whose heaviest partition holds 1.5x the mean).
+
+Things that went wrong, so they are not repeated:
+- **Memory.** 3 workers + the bench JobManager need about 5 GB on top of the live stack. The Docker
+  engine restarted three times while this was run, twice just as the third worker started, taking
+  every container without a restart policy with it (`docker compose up -d` restores them). Do not
+  go past 3 workers on a 12 GB VM, and expect the live jobs to take a few minutes to catch up
+  afterwards: wait until the live TaskManager is quiet before measuring.
+- **`jobmanager.sh` takes a host name as its first argument**, so `-D` options cannot be appended to
+  the JobManager's command; they go in `FLINK_PROPERTIES` (the TaskManager accepts `-D`).
+- **A bounded job waits for one more checkpoint after its last record** unless
+  `execution.checkpointing.checkpoints-after-tasks-finish.enabled` is false. That wait is an upload
+  to S3 and varied from 1 s to 60 s, so the benchmark switches it off.
+- **Results are noisy**: the same configuration varied up to 3x on a machine that also runs the live
+  stack. Use medians and look at the range; five runs is the minimum.
+
 ## Bulk loads and event-time windows
 
 Flink's hourly windows (`obs_1h`) drop events that arrive behind the watermark. A bulk replay
@@ -454,5 +489,6 @@ FROM observations WHERE processed_at > now() - interval '30 minutes';
 | Flink SQL on `lake.gip.\`observations$files\`` fails with `Suspicious Path Character` | the REST catalog server (Jetty 12) rejects the `%1F` namespace separator that Iceberg puts in the path when it tries the metadata table as a table of its own | read file and snapshot figures from the catalog's JSON and the bucket listing instead: `lake-maintenance report` |
 | `remove_orphan_files` fails with `No FileSystem for scheme "s3"` | Iceberg 1.9.2's SQL procedure lists files through a Hadoop filesystem and the Spark image has none for `s3://` | `maintain.py` lists the bucket with boto3 and hands the list to Iceberg's action (`compareToFileList`); Iceberg still decides what is referenced |
 | `docker compose` says the daemon is not running, or every container shows `Exited (137/143)` together | Docker Desktop's engine restarted (it did several times while this was built, with other projects on the same engine) | start Docker Desktop, then `docker compose up -d`. Volumes persist, `flink-submit` resubmits the jobs and they continue from the committed Kafka offsets (sinks are idempotent). Whatever sources published while it was down is missed unless they keep history (see "Backfill after downtime" in the roadmap) |
+| A replay stops with `counted N rows but read M` | the lake returned a different number of rows for one pinned snapshot than it counted for the same query (seen 5 times on 2026-12-12 around a Docker restart, extra rows that equality deletes should have hidden; 18 later repeats were clean) | delete the replay topic and run it again; if it repeats, run `lake-maintenance report` and `run --verify` and open an issue with the snapshot id. `--no-count-check` skips the check |
 | `s3-init` fails on second `up` | `create-bucket` is not idempotent | script checks `head-bucket` first |
 | Port already allocated | another project owns 3000/9090 | Grafana is on 3001, Prometheus on 9095 |

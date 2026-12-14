@@ -174,3 +174,18 @@ def test_digest_ignores_order_but_not_content_or_duplicates():
         d.add(*m)
     assert d.as_dict() != a.as_dict()
     assert replay.Digest().as_dict() == {"count": 0, "checksum": "0000000000000000"}
+
+
+def test_the_key_can_be_the_observation_id_for_even_partitions():
+    key, value = replay.to_message(ROW, "obs_id")
+    assert key == ROW["obs_id"].encode()
+    assert json.loads(value)["station_id"] == "T1"          # the payload does not change, only the key
+    assert replay.to_message(ROW)[0] == b"T1"               # default stays the station
+    assert replay.build_parser().parse_args(["--topic", "t", "--key", "obs_id"]).key == "obs_id"
+    with pytest.raises(SystemExit):
+        replay.build_parser().parse_args(["--topic", "t", "--key", "value"])
+
+
+def test_the_count_check_is_on_by_default_and_can_be_switched_off():
+    assert replay.Plan(topic="replay.x", replay_id="x").count_check is True
+    assert replay.build_parser().parse_args(["--topic", "t", "--no-count-check"]).no_count_check is True

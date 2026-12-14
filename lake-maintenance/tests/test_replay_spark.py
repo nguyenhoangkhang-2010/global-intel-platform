@@ -154,3 +154,39 @@ def test_two_replays_of_one_snapshot_have_the_same_digest(lake):
     assert first["digest"] == second["digest"] and first["digest"]["count"] == 5
     newer, _, _ = run(lake)
     assert newer["digest"] != first["digest"]
+
+
+def test_keying_by_obs_id_changes_keys_but_not_the_content_set(lake):
+    spark, s = lake
+    sink = replay.ListSink()
+    replay.replay(spark, s, plan(key="obs_id"), sink, meta=meta_of(spark), progress=lambda _m: None)
+    assert {k for k, _ in sink.messages} == {json.loads(v)["obs_id"].encode() for _, v in sink.messages}
+    assert len(sink.messages) == run(lake)[0]["rows"]
+
+
+class CountsOneTooMany:
+    """A Spark session whose row counts disagree with its reads: what an inconsistent snapshot read looks like."""
+
+    def __init__(self, real):
+        self.real = real
+
+    def sql(self, query):
+        result = self.real.sql(query)
+        if query.startswith("SELECT count(*) FROM (SELECT"):
+            class Counted:
+                def first(self_inner):
+                    return [result.first()[0] + 1]
+            return Counted()
+        return result
+
+
+def test_a_month_whose_count_and_read_disagree_stops_the_replay(lake):
+    spark, s = lake
+    with pytest.raises(replay.InconsistentRead, match="counted .* but read .*delete that topic"):
+        replay.replay(CountsOneTooMany(spark), s, plan(), replay.ListSink(), meta=meta_of(spark),
+                      progress=lambda _m: None)
+    # switching the check off sends the rows regardless
+    sink = replay.ListSink()
+    replay.replay(CountsOneTooMany(spark), s, plan(count_check=False), sink, meta=meta_of(spark),
+                  progress=lambda _m: None)
+    assert len(sink.messages) > 0

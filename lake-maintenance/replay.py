@@ -124,13 +124,18 @@ def iso(value: datetime | None) -> str | None:
     return None if value is None else value.isoformat(timespec="milliseconds")
 
 
-def to_message(row) -> tuple[bytes, bytes]:
-    """(key, value) in the shape gip-normalize writes to clean.observations."""
+KEY_FIELDS = ("station_id", "obs_id")
+
+
+def to_message(row, key_field: str = "station_id") -> tuple[bytes, bytes]:
+    """(key, value) in the shape gip-normalize writes to clean.observations. The key is the station by
+    default; `obs_id` spreads the records evenly over partitions (a handful of busy stations otherwise
+    pile into a few partitions, which is what a scale-out test must not measure by accident)."""
     doc = {"obs_id": row["obs_id"], "source": row["source"], "domain": row["domain"],
            "station_id": row["station_id"], "metric": row["metric"], "value": row["value"], "unit": row["unit"],
            "event_time": iso(row["event_time"]), "lat": row["lat"], "lon": row["lon"],
            "ingest_time": iso(row["ingest_time"])}
-    return str(row["station_id"]).encode(), json.dumps(doc, separators=(",", ":")).encode()
+    return str(row[key_field]).encode(), json.dumps(doc, separators=(",", ":")).encode()
 
 
 class Pacer:
@@ -289,6 +294,10 @@ def digest_topic(bootstrap: str, topic: str, start: dict[int, int], end: dict[in
 
 
 # ----------------------------------------------------------------------------- the replay
+class InconsistentRead(RuntimeError):
+    """The lake returned a different number of rows than it counted for the same snapshot."""
+
+
 @dataclass(frozen=True)
 class Plan:
     topic: str
@@ -301,6 +310,8 @@ class Plan:
     snapshot_id: int | None = None
     speed: float | None = None
     dry_run: bool = False
+    key: str = "station_id"
+    count_check: bool = True
 
 
 def replay(spark, s: maintain.Settings, plan: Plan, sink, meta: dict | None = None,
@@ -324,10 +335,15 @@ def replay(spark, s: maintain.Settings, plan: Plan, sink, meta: dict | None = No
             per_month[month] = n
             rows += n
             continue
+        # Counted first, compared after: a read of one immutable snapshot must return as many rows as it
+        # counts. Five times on this lake a read of a pinned snapshot did not (extra rows that the equality
+        # deletes should have removed; it did not reproduce in 18 later repeats), and a replay that
+        # silently sent them would be wrong without any sign of it.
+        expected = spark.sql(f"SELECT count(*) FROM ({query})").first()[0] if plan.count_check else None
         n = 0
         for row in spark.sql(query).toLocalIterator():
             pacer.wait(row["event_time"])
-            key, value = to_message(row)
+            key, value = to_message(row, plan.key)
             sent.add(key, value)
             sink.send(key, value)
             n += 1
@@ -336,6 +352,10 @@ def replay(spark, s: maintain.Settings, plan: Plan, sink, meta: dict | None = No
             last = row["event_time"]
         per_month[month] = n
         rows += n
+        if expected is not None and n != expected:
+            raise InconsistentRead(f"month {month} of snapshot {snapshot_id}: counted {expected:,} rows but read "
+                                   f"{n:,}. The lake gave inconsistent answers for one snapshot; {n:,} rows were "
+                                   f"already sent to {plan.topic}, so delete that topic and replay again.")
         progress(f"  {month}: {n:,} rows sent ({rows:,} so far)")
     failures = 0 if plan.dry_run else sink.flush()
     seconds = round(time.time() - started, 1)
@@ -343,7 +363,7 @@ def replay(spark, s: maintain.Settings, plan: Plan, sink, meta: dict | None = No
             "snapshot_committed_at": committed.isoformat(), "rows": rows, "delivery_failures": failures,
             "months": per_month, "digest": sent.as_dict(), "first_event_time": iso(first), "last_event_time": iso(last), "seconds": seconds,
             "rows_per_second": round(rows / seconds) if seconds and not plan.dry_run else None,
-            "speed": plan.speed or "max", "domains": list(plan.domains), "metrics": list(plan.metrics)}
+            "speed": plan.speed or "max", "key": plan.key, "domains": list(plan.domains), "metrics": list(plan.metrics)}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -359,8 +379,12 @@ def build_parser() -> argparse.ArgumentParser:
     when.add_argument("--snapshot-id", type=int, help="read the table at exactly this snapshot")
     p.add_argument("--speed", default="max", help="'max', or N seconds of event time per wall second")
     p.add_argument("--partitions", type=int, default=6)
+    p.add_argument("--key", choices=KEY_FIELDS, default="station_id",
+                   help="message key: station_id (as clean.observations) or obs_id (even partitions)")
     p.add_argument("--retention-days", type=float, default=7.0)
     p.add_argument("--dry-run", action="store_true", help="count what would be sent; send nothing")
+    p.add_argument("--no-count-check", action="store_true",
+                   help="skip comparing each month's row count with the rows actually read")
     p.add_argument("--verify", action="store_true",
                    help="read the topic back afterwards and compare count and content digest with the lake")
     p.add_argument("--allow-live-topic", action="store_true", help="permit clean.observations, alerts, raw.*")
@@ -379,7 +403,8 @@ def main(argv: list[str] | None = None) -> int:
                 domains=tuple(validate_names(args.domain.split(","), "domain")),
                 metrics=tuple(validate_names(args.metric.split(","), "metric")),
                 as_of=parse_when(args.as_of) if args.as_of else None, snapshot_id=args.snapshot_id,
-                speed=parse_speed(args.speed), dry_run=args.dry_run)
+                speed=parse_speed(args.speed), dry_run=args.dry_run, key=args.key,
+                count_check=not args.no_count_check)
     spark = maintain.start_spark(maintain.catalog_conf(s))
     spark.conf.set("spark.sql.shuffle.partitions", "16")  # small sort partitions: each is held in driver memory
     try:
@@ -390,7 +415,11 @@ def main(argv: list[str] | None = None) -> int:
             snapshot_id, _ = resolve_snapshot(maintain.fetch_table_metadata(s), plan.as_of, plan.snapshot_id)
             sink = KafkaSink(bootstrap, plan.topic, plan.replay_id, snapshot_id)
             before = end_offsets(bootstrap, plan.topic)
-        summary = replay(spark, s, plan, sink)
+        try:
+            summary = replay(spark, s, plan, sink)
+        except InconsistentRead as e:
+            maintain.log(f"REPLAY FAILED: {e}")
+            return 1
         if args.verify and not plan.dry_run:
             maintain.log("reading the topic back ...")
             back = digest_topic(bootstrap, plan.topic, before, end_offsets(bootstrap, plan.topic)).as_dict()
