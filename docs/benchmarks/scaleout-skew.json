@@ -1,0 +1,1259 @@
+{
+ "started_at": "2026-12-12T03:28:34+00:00",
+ "complete": true,
+ "topic": "bench.skew",
+ "partitions": 12,
+ "messages": 1749902,
+ "docker_compose": "5.3.1",
+ "worker": {
+  "slots": 1,
+  "cpus": 1,
+  "memory_limit": "1280m",
+  "flink_process_memory": "1100m"
+ },
+ "summary": [
+  {
+   "workload": "aggregate",
+   "workers": 2,
+   "runs": 5,
+   "median_rows_per_s": 57525,
+   "min_rows_per_s": 32244,
+   "max_rows_per_s": 66790,
+   "median_seconds": 30.4,
+   "speedup": 1.0,
+   "efficiency": 1.0,
+   "best_speedup": 1.0,
+   "median_worker_cpu_percent": 60
+  },
+  {
+   "workload": "aggregate",
+   "workers": 3,
+   "runs": 5,
+   "median_rows_per_s": 48703,
+   "min_rows_per_s": 41487,
+   "max_rows_per_s": 146927,
+   "median_seconds": 35.9,
+   "speedup": 0.85,
+   "efficiency": 0.56,
+   "best_speedup": 2.2,
+   "median_worker_cpu_percent": 40
+  },
+  {
+   "workload": "dedup",
+   "workers": 2,
+   "runs": 5,
+   "median_rows_per_s": 81809,
+   "min_rows_per_s": 30988,
+   "max_rows_per_s": 95728,
+   "median_seconds": 21.4,
+   "speedup": 1.0,
+   "efficiency": 1.0,
+   "best_speedup": 1.0,
+   "median_worker_cpu_percent": 86
+  },
+  {
+   "workload": "dedup",
+   "workers": 3,
+   "runs": 5,
+   "median_rows_per_s": 121017,
+   "min_rows_per_s": 107686,
+   "max_rows_per_s": 124195,
+   "median_seconds": 14.5,
+   "speedup": 1.48,
+   "efficiency": 0.99,
+   "best_speedup": 1.3,
+   "median_worker_cpu_percent": 83
+  }
+ ],
+ "problems": [],
+ "runs": [
+  {
+   "workload": "aggregate",
+   "workers": 2,
+   "seconds": 54.27,
+   "rows_per_s": 32246,
+   "job_id": "1c78cb5730ee6d0fe1c44d5857b656fe",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 2,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 53.7
+    },
+    {
+     "name": "WindowAggregate[4] -> Calc[5] -> bench_sink[6]: Writer",
+     "parallelism": 2,
+     "read": 1749902,
+     "write": 0,
+     "seconds": 54.1
+    }
+   ],
+   "checkpoints": {
+    "completed": 3,
+    "failed": 0,
+    "avg_ms": 5330,
+    "max_ms": 7671
+   },
+   "worker_cpu_samples": [
+    1.7,
+    7.3,
+    99.9,
+    49.6,
+    76.8,
+    87.6,
+    50.5,
+    56.8,
+    57.4,
+    49.9,
+    23.1
+   ],
+   "kafka_cpu_samples": [
+    4.42,
+    67.93,
+    3.27,
+    2.12,
+    3.19,
+    4.71,
+    2.38,
+    2.69,
+    2.17,
+    2.43,
+    5.92
+   ],
+   "live_taskmanager_cpu_samples": [
+    8.91,
+    5.0,
+    15.86,
+    3.83,
+    4.8,
+    6.84,
+    13.57,
+    12.18,
+    3.62,
+    4.46,
+    8.74
+   ],
+   "worker_mem_mib_max": 521.7,
+   "rep": 1
+  },
+  {
+   "workload": "aggregate",
+   "workers": 2,
+   "seconds": 43.87,
+   "rows_per_s": 39887,
+   "job_id": "8d66b471c39e2aaacbe2ecb7c5060b8f",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 2,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 42.3
+    },
+    {
+     "name": "WindowAggregate[4] -> Calc[5] -> bench_sink[6]: Writer",
+     "parallelism": 2,
+     "read": 1749902,
+     "write": 0,
+     "seconds": 43.8
+    }
+   ],
+   "checkpoints": {
+    "completed": 2,
+    "failed": 1,
+    "avg_ms": 4335,
+    "max_ms": 4536
+   },
+   "worker_cpu_samples": [
+    0.7,
+    95.7,
+    67.6,
+    61.6,
+    49.6,
+    69.3,
+    65.0,
+    49.6,
+    1.4
+   ],
+   "kafka_cpu_samples": [
+    2.48,
+    1.86,
+    2.13,
+    2.65,
+    1.93,
+    2.72,
+    2.37,
+    1.96,
+    2.29
+   ],
+   "live_taskmanager_cpu_samples": [
+    3.92,
+    4.03,
+    14.0,
+    4.5,
+    3.79,
+    3.89,
+    3.7,
+    13.44,
+    4.87
+   ],
+   "worker_mem_mib_max": 591.8,
+   "rep": 2
+  },
+  {
+   "workload": "aggregate",
+   "workers": 2,
+   "seconds": 28.04,
+   "rows_per_s": 62405,
+   "job_id": "7fe6992809f365d28a6dc2009091eab7",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 2,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 27.5
+    },
+    {
+     "name": "WindowAggregate[4] -> Calc[5] -> bench_sink[6]: Writer",
+     "parallelism": 2,
+     "read": 1749902,
+     "write": 0,
+     "seconds": 27.9
+    }
+   ],
+   "checkpoints": {
+    "completed": 2,
+    "failed": 0,
+    "avg_ms": 3759,
+    "max_ms": 3842
+   },
+   "worker_cpu_samples": [
+    0.9,
+    1.2,
+    81.1,
+    71.5,
+    97.6,
+    91.3,
+    1.1
+   ],
+   "kafka_cpu_samples": [
+    2.37,
+    18.13,
+    3.03,
+    5.41,
+    2.44,
+    2.2,
+    3.51
+   ],
+   "live_taskmanager_cpu_samples": [
+    5.14,
+    6.53,
+    15.8,
+    10.79,
+    4.13,
+    4.31,
+    6.05
+   ],
+   "worker_mem_mib_max": 642.5,
+   "rep": 3
+  },
+  {
+   "workload": "aggregate",
+   "workers": 2,
+   "seconds": 26.2,
+   "rows_per_s": 66803,
+   "job_id": "cbcc9ee750fb8d48cdcf13349647e39d",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 2,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 25.8
+    },
+    {
+     "name": "WindowAggregate[4] -> Calc[5] -> bench_sink[6]: Writer",
+     "parallelism": 2,
+     "read": 1749902,
+     "write": 0,
+     "seconds": 26.1
+    }
+   ],
+   "checkpoints": {
+    "completed": 2,
+    "failed": 0,
+    "avg_ms": 4211,
+    "max_ms": 5953
+   },
+   "worker_cpu_samples": [
+    0.9,
+    92.5,
+    98.5,
+    94.2,
+    50.4,
+    76.9
+   ],
+   "kafka_cpu_samples": [
+    2.2,
+    2.54,
+    49.8,
+    4.13,
+    169.01,
+    5.53
+   ],
+   "live_taskmanager_cpu_samples": [
+    4.48,
+    4.43,
+    8.44,
+    5.66,
+    16.25,
+    5.25
+   ],
+   "worker_mem_mib_max": 684.2,
+   "rep": 4
+  },
+  {
+   "workload": "aggregate",
+   "workers": 2,
+   "seconds": 30.42,
+   "rows_per_s": 57529,
+   "job_id": "b8176444f26011fccf1f12f5f8d6c19e",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 2,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 28.7
+    },
+    {
+     "name": "WindowAggregate[4] -> Calc[5] -> bench_sink[6]: Writer",
+     "parallelism": 2,
+     "read": 1749902,
+     "write": 0,
+     "seconds": 30.3
+    }
+   ],
+   "checkpoints": {
+    "completed": 2,
+    "failed": 0,
+    "avg_ms": 2046,
+    "max_ms": 2202
+   },
+   "worker_cpu_samples": [
+    1.1,
+    96.0,
+    98.7,
+    70.7,
+    97.4,
+    55.1,
+    0.7
+   ],
+   "kafka_cpu_samples": [
+    2.27,
+    2.57,
+    2.54,
+    1.95,
+    46.68,
+    2.39,
+    115.29
+   ],
+   "live_taskmanager_cpu_samples": [
+    4.4,
+    10.04,
+    3.95,
+    3.96,
+    4.42,
+    12.37,
+    7.22
+   ],
+   "worker_mem_mib_max": 677.1,
+   "rep": 5
+  },
+  {
+   "workload": "dedup",
+   "workers": 2,
+   "seconds": 21.84,
+   "rows_per_s": 80116,
+   "job_id": "335d69ee22808cd72a9944312146546c",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 2,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 21.7
+    },
+    {
+     "name": "Deduplicate[4] -> Calc[5]",
+     "parallelism": 2,
+     "read": 1749902,
+     "write": 1749870,
+     "seconds": 21.7
+    },
+    {
+     "name": "GroupAggregate[7] -> bench_sink[8]: Writer",
+     "parallelism": 2,
+     "read": 1749870,
+     "write": 0,
+     "seconds": 21.7
+    }
+   ],
+   "checkpoints": {
+    "completed": 1,
+    "failed": 0,
+    "avg_ms": 2500,
+    "max_ms": 2500
+   },
+   "worker_cpu_samples": [
+    0.6,
+    93.1,
+    95.1,
+    97.6,
+    85.8
+   ],
+   "kafka_cpu_samples": [
+    2.39,
+    13.05,
+    5.17,
+    3.8,
+    2.78
+   ],
+   "live_taskmanager_cpu_samples": [
+    4.37,
+    27.28,
+    23.05,
+    4.88,
+    5.14
+   ],
+   "worker_mem_mib_max": 698.2,
+   "rep": 1
+  },
+  {
+   "workload": "dedup",
+   "workers": 2,
+   "seconds": 18.28,
+   "rows_per_s": 95717,
+   "job_id": "4495ed896e233a65423f8d3609bca752",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 2,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 18.1
+    },
+    {
+     "name": "Deduplicate[4] -> Calc[5]",
+     "parallelism": 2,
+     "read": 1749902,
+     "write": 1749870,
+     "seconds": 18.2
+    },
+    {
+     "name": "GroupAggregate[7] -> bench_sink[8]: Writer",
+     "parallelism": 2,
+     "read": 1749870,
+     "write": 0,
+     "seconds": 18.2
+    }
+   ],
+   "checkpoints": {
+    "completed": 1,
+    "failed": 0,
+    "avg_ms": 4450,
+    "max_ms": 4450
+   },
+   "worker_cpu_samples": [
+    0.6,
+    102.0,
+    94.6,
+    96.1,
+    0.8
+   ],
+   "kafka_cpu_samples": [
+    2.56,
+    3.16,
+    3.08,
+    3.07,
+    2.91
+   ],
+   "live_taskmanager_cpu_samples": [
+    7.26,
+    4.33,
+    13.72,
+    4.68,
+    5.4
+   ],
+   "worker_mem_mib_max": 757.0,
+   "rep": 2
+  },
+  {
+   "workload": "dedup",
+   "workers": 2,
+   "seconds": 19.8,
+   "rows_per_s": 88366,
+   "job_id": "828684b8e23bb04ef6d355efbb955ec1",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 2,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 19.6
+    },
+    {
+     "name": "Deduplicate[4] -> Calc[5]",
+     "parallelism": 2,
+     "read": 1749902,
+     "write": 1749870,
+     "seconds": 19.7
+    },
+    {
+     "name": "GroupAggregate[7] -> bench_sink[8]: Writer",
+     "parallelism": 2,
+     "read": 1749870,
+     "write": 0,
+     "seconds": 19.7
+    }
+   ],
+   "checkpoints": {
+    "completed": 1,
+    "failed": 0,
+    "avg_ms": 2281,
+    "max_ms": 2281
+   },
+   "worker_cpu_samples": [
+    0.7,
+    91.4,
+    90.9,
+    83.8,
+    48.2
+   ],
+   "kafka_cpu_samples": [
+    40.19,
+    3.15,
+    3.3,
+    2.21,
+    3.37
+   ],
+   "live_taskmanager_cpu_samples": [
+    4.13,
+    13.63,
+    5.01,
+    4.29,
+    5.0
+   ],
+   "worker_mem_mib_max": 732.1,
+   "rep": 3
+  },
+  {
+   "workload": "dedup",
+   "workers": 2,
+   "seconds": 21.39,
+   "rows_per_s": 81809,
+   "job_id": "1032d833e379bf83c67a5afbb0c60af5",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 2,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 21.2
+    },
+    {
+     "name": "Deduplicate[4] -> Calc[5]",
+     "parallelism": 2,
+     "read": 1749902,
+     "write": 1749870,
+     "seconds": 21.3
+    },
+    {
+     "name": "GroupAggregate[7] -> bench_sink[8]: Writer",
+     "parallelism": 2,
+     "read": 1749870,
+     "write": 0,
+     "seconds": 21.3
+    }
+   ],
+   "checkpoints": {
+    "completed": 1,
+    "failed": 0,
+    "avg_ms": 2618,
+    "max_ms": 2618
+   },
+   "worker_cpu_samples": [
+    0.6,
+    98.8,
+    96.1,
+    92.6,
+    88.7
+   ],
+   "kafka_cpu_samples": [
+    2.12,
+    162.72,
+    4.9,
+    56.34,
+    3.03
+   ],
+   "live_taskmanager_cpu_samples": [
+    4.45,
+    9.62,
+    4.33,
+    15.37,
+    5.14
+   ],
+   "worker_mem_mib_max": 760.6,
+   "rep": 4
+  },
+  {
+   "workload": "dedup",
+   "workers": 2,
+   "seconds": 56.47,
+   "rows_per_s": 30988,
+   "job_id": "9719d061114c69c1d932ea1b4fccd335",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 2,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 56.3
+    },
+    {
+     "name": "Deduplicate[4] -> Calc[5]",
+     "parallelism": 2,
+     "read": 1749902,
+     "write": 1749870,
+     "seconds": 56.3
+    },
+    {
+     "name": "GroupAggregate[7] -> bench_sink[8]: Writer",
+     "parallelism": 2,
+     "read": 1749870,
+     "write": 0,
+     "seconds": 56.4
+    }
+   ],
+   "checkpoints": {
+    "completed": 4,
+    "failed": 0,
+    "avg_ms": 3716,
+    "max_ms": 5127
+   },
+   "worker_cpu_samples": [
+    0.7,
+    91.5,
+    96.3,
+    100.9,
+    51.6,
+    51.1,
+    51.5,
+    50.9,
+    51.2,
+    54.0,
+    67.3
+   ],
+   "kafka_cpu_samples": [
+    76.07,
+    4.85,
+    2.87,
+    2.64,
+    2.4,
+    1.84,
+    2.23,
+    2.12,
+    1.94,
+    2.06,
+    2.33
+   ],
+   "live_taskmanager_cpu_samples": [
+    4.24,
+    11.7,
+    5.33,
+    13.87,
+    4.99,
+    3.72,
+    7.59,
+    4.11,
+    14.83,
+    4.31,
+    4.32
+   ],
+   "worker_mem_mib_max": 742.6,
+   "rep": 5
+  },
+  {
+   "workload": "aggregate",
+   "workers": 3,
+   "seconds": 35.93,
+   "rows_per_s": 48703,
+   "job_id": "4972433d25a563fa529bbe06f32367cc",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 3,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 35.6
+    },
+    {
+     "name": "WindowAggregate[4] -> Calc[5] -> bench_sink[6]: Writer",
+     "parallelism": 3,
+     "read": 1749902,
+     "write": 0,
+     "seconds": 35.8
+    }
+   ],
+   "checkpoints": {
+    "completed": 0,
+    "failed": 2,
+    "avg_ms": 0,
+    "max_ms": 0
+   },
+   "worker_cpu_samples": [
+    0.7,
+    33.3,
+    92.2,
+    99.2,
+    33.3,
+    68.1,
+    33.4,
+    0.8
+   ],
+   "kafka_cpu_samples": [
+    2.94,
+    2.33,
+    2.97,
+    25.82,
+    2.05,
+    117.22,
+    2.29,
+    65.42
+   ],
+   "live_taskmanager_cpu_samples": [
+    11.76,
+    15.42,
+    5.33,
+    4.11,
+    9.48,
+    4.86,
+    12.52,
+    4.67
+   ],
+   "worker_mem_mib_max": 688.3,
+   "rep": 1
+  },
+  {
+   "workload": "aggregate",
+   "workers": 3,
+   "seconds": 42.18,
+   "rows_per_s": 41489,
+   "job_id": "7fdec325b7d38350a78fe2479192d519",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 3,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 41.0
+    },
+    {
+     "name": "WindowAggregate[4] -> Calc[5] -> bench_sink[6]: Writer",
+     "parallelism": 3,
+     "read": 1749902,
+     "write": 0,
+     "seconds": 42.1
+    }
+   ],
+   "checkpoints": {
+    "completed": 1,
+    "failed": 1,
+    "avg_ms": 7445,
+    "max_ms": 7445
+   },
+   "worker_cpu_samples": [
+    0.7,
+    97.4,
+    33.1,
+    58.7,
+    64.8,
+    33.3,
+    33.2,
+    33.6,
+    10.6
+   ],
+   "kafka_cpu_samples": [
+    2.46,
+    4.48,
+    2.98,
+    2.6,
+    1.84,
+    2.25,
+    2.69,
+    2.33,
+    2.59
+   ],
+   "live_taskmanager_cpu_samples": [
+    4.55,
+    5.33,
+    16.03,
+    4.95,
+    3.56,
+    3.52,
+    3.31,
+    15.45,
+    4.76
+   ],
+   "worker_mem_mib_max": 672.8,
+   "rep": 2
+  },
+  {
+   "workload": "aggregate",
+   "workers": 3,
+   "seconds": 28.25,
+   "rows_per_s": 61939,
+   "job_id": "4b970abc00b3609cb708c384a455b8a0",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 3,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 26.8
+    },
+    {
+     "name": "WindowAggregate[4] -> Calc[5] -> bench_sink[6]: Writer",
+     "parallelism": 3,
+     "read": 1749902,
+     "write": 0,
+     "seconds": 28.2
+    }
+   ],
+   "checkpoints": {
+    "completed": 1,
+    "failed": 1,
+    "avg_ms": 2545,
+    "max_ms": 2545
+   },
+   "worker_cpu_samples": [
+    1.9,
+    95.7,
+    50.3,
+    64.1,
+    97.5,
+    65.2
+   ],
+   "kafka_cpu_samples": [
+    2.55,
+    169.85,
+    3.31,
+    6.34,
+    2.52,
+    3.78
+   ],
+   "live_taskmanager_cpu_samples": [
+    4.75,
+    5.47,
+    16.55,
+    7.14,
+    3.88,
+    4.32
+   ],
+   "worker_mem_mib_max": 682.4,
+   "rep": 3
+  },
+  {
+   "workload": "aggregate",
+   "workers": 3,
+   "seconds": 36.58,
+   "rows_per_s": 47834,
+   "job_id": "d64beb5a92e58ad160019bf9208f9713",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 3,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 36.1
+    },
+    {
+     "name": "WindowAggregate[4] -> Calc[5] -> bench_sink[6]: Writer",
+     "parallelism": 3,
+     "read": 1749902,
+     "write": 0,
+     "seconds": 36.5
+    }
+   ],
+   "checkpoints": {
+    "completed": 2,
+    "failed": 0,
+    "avg_ms": 4349,
+    "max_ms": 5847
+   },
+   "worker_cpu_samples": [
+    0.7,
+    92.2,
+    37.2,
+    40.0,
+    49.9,
+    63.9,
+    40.8,
+    1.3
+   ],
+   "kafka_cpu_samples": [
+    2.99,
+    4.36,
+    21.32,
+    5.85,
+    2.95,
+    2.42,
+    3.41,
+    3.62
+   ],
+   "live_taskmanager_cpu_samples": [
+    6.36,
+    15.35,
+    11.23,
+    3.53,
+    4.45,
+    4.87,
+    13.9,
+    6.47
+   ],
+   "worker_mem_mib_max": 690.8,
+   "rep": 4
+  },
+  {
+   "workload": "aggregate",
+   "workers": 3,
+   "seconds": 11.91,
+   "rows_per_s": 146902,
+   "job_id": "9ced15d7113fd699f82d93c794f152d3",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 3,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 11.1
+    },
+    {
+     "name": "WindowAggregate[4] -> Calc[5] -> bench_sink[6]: Writer",
+     "parallelism": 3,
+     "read": 1749902,
+     "write": 0,
+     "seconds": 11.8
+    }
+   ],
+   "checkpoints": {
+    "completed": 1,
+    "failed": 0,
+    "avg_ms": 2262,
+    "max_ms": 2262
+   },
+   "worker_cpu_samples": [
+    0.6,
+    94.2,
+    68.8,
+    0.7
+   ],
+   "kafka_cpu_samples": [
+    2.53,
+    58.05,
+    3.05,
+    135.86
+   ],
+   "live_taskmanager_cpu_samples": [
+    4.85,
+    5.02,
+    17.88,
+    5.05
+   ],
+   "worker_mem_mib_max": 681.2,
+   "rep": 5
+  },
+  {
+   "workload": "dedup",
+   "workers": 3,
+   "seconds": 16.25,
+   "rows_per_s": 107660,
+   "job_id": "9f6ee254e2e4b300fc2ba0737721ac88",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 3,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 16.1
+    },
+    {
+     "name": "Deduplicate[4] -> Calc[5]",
+     "parallelism": 3,
+     "read": 1749902,
+     "write": 1749870,
+     "seconds": 16.2
+    },
+    {
+     "name": "GroupAggregate[7] -> bench_sink[8]: Writer",
+     "parallelism": 3,
+     "read": 1749870,
+     "write": 0,
+     "seconds": 16.2
+    }
+   ],
+   "checkpoints": {
+    "completed": 0,
+    "failed": 1,
+    "avg_ms": 0,
+    "max_ms": 0
+   },
+   "worker_cpu_samples": [
+    0.6,
+    81.7,
+    87.2,
+    84.0
+   ],
+   "kafka_cpu_samples": [
+    2.29,
+    3.2,
+    4.21,
+    2.95
+   ],
+   "live_taskmanager_cpu_samples": [
+    4.09,
+    4.07,
+    15.23,
+    4.73
+   ],
+   "worker_mem_mib_max": 702.9,
+   "rep": 1
+  },
+  {
+   "workload": "dedup",
+   "workers": 3,
+   "seconds": 16.04,
+   "rows_per_s": 109089,
+   "job_id": "23793f5ee9f0ec8cd409bb924a50ee16",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 3,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 15.8
+    },
+    {
+     "name": "Deduplicate[4] -> Calc[5]",
+     "parallelism": 3,
+     "read": 1749902,
+     "write": 1749870,
+     "seconds": 15.9
+    },
+    {
+     "name": "GroupAggregate[7] -> bench_sink[8]: Writer",
+     "parallelism": 3,
+     "read": 1749870,
+     "write": 0,
+     "seconds": 15.9
+    }
+   ],
+   "checkpoints": {
+    "completed": 1,
+    "failed": 0,
+    "avg_ms": 2679,
+    "max_ms": 2679
+   },
+   "worker_cpu_samples": [
+    0.5,
+    101.2,
+    96.2,
+    66.0
+   ],
+   "kafka_cpu_samples": [
+    2.14,
+    3.75,
+    3.37,
+    3.51
+   ],
+   "live_taskmanager_cpu_samples": [
+    3.74,
+    5.86,
+    4.99,
+    15.38
+   ],
+   "worker_mem_mib_max": 699.3,
+   "rep": 2
+  },
+  {
+   "workload": "dedup",
+   "workers": 3,
+   "seconds": 14.46,
+   "rows_per_s": 120992,
+   "job_id": "972e31973c30d4229ab4d178895c039c",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 3,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 14.3
+    },
+    {
+     "name": "Deduplicate[4] -> Calc[5]",
+     "parallelism": 3,
+     "read": 1749902,
+     "write": 1749870,
+     "seconds": 14.4
+    },
+    {
+     "name": "GroupAggregate[7] -> bench_sink[8]: Writer",
+     "parallelism": 3,
+     "read": 1749870,
+     "write": 0,
+     "seconds": 14.4
+    }
+   ],
+   "checkpoints": {
+    "completed": 0,
+    "failed": 1,
+    "avg_ms": 0,
+    "max_ms": 0
+   },
+   "worker_cpu_samples": [
+    0.7,
+    92.4,
+    96.6,
+    9.1
+   ],
+   "kafka_cpu_samples": [
+    2.06,
+    4.85,
+    3.37,
+    3.1
+   ],
+   "live_taskmanager_cpu_samples": [
+    4.02,
+    8.75,
+    4.27,
+    5.3
+   ],
+   "worker_mem_mib_max": 695.3,
+   "rep": 3
+  },
+  {
+   "workload": "dedup",
+   "workers": 3,
+   "seconds": 14.09,
+   "rows_per_s": 124212,
+   "job_id": "474941802cf82998d01949bb50395cd7",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 3,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 13.9
+    },
+    {
+     "name": "Deduplicate[4] -> Calc[5]",
+     "parallelism": 3,
+     "read": 1749902,
+     "write": 1749870,
+     "seconds": 14.0
+    },
+    {
+     "name": "GroupAggregate[7] -> bench_sink[8]: Writer",
+     "parallelism": 3,
+     "read": 1749870,
+     "write": 0,
+     "seconds": 14.0
+    }
+   ],
+   "checkpoints": {
+    "completed": 1,
+    "failed": 0,
+    "avg_ms": 2406,
+    "max_ms": 2406
+   },
+   "worker_cpu_samples": [
+    0.6,
+    96.2,
+    92.8,
+    58.3
+   ],
+   "kafka_cpu_samples": [
+    26.74,
+    3.69,
+    4.11,
+    2.84
+   ],
+   "live_taskmanager_cpu_samples": [
+    6.55,
+    5.09,
+    5.02,
+    4.32
+   ],
+   "worker_mem_mib_max": 717.2,
+   "rep": 4
+  },
+  {
+   "workload": "dedup",
+   "workers": 3,
+   "seconds": 14.12,
+   "rows_per_s": 123940,
+   "job_id": "0e72bfb9c08b72d39102ecf9e9a0a8df",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 3,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 13.9
+    },
+    {
+     "name": "Deduplicate[4] -> Calc[5]",
+     "parallelism": 3,
+     "read": 1749902,
+     "write": 1749870,
+     "seconds": 14.0
+    },
+    {
+     "name": "GroupAggregate[7] -> bench_sink[8]: Writer",
+     "parallelism": 3,
+     "read": 1749870,
+     "write": 0,
+     "seconds": 14.0
+    }
+   ],
+   "checkpoints": {
+    "completed": 1,
+    "failed": 0,
+    "avg_ms": 1358,
+    "max_ms": 1358
+   },
+   "worker_cpu_samples": [
+    0.7,
+    93.6,
+    97.3,
+    36.5
+   ],
+   "kafka_cpu_samples": [
+    165.96,
+    3.65,
+    107.07,
+    2.91
+   ],
+   "live_taskmanager_cpu_samples": [
+    4.22,
+    4.95,
+    16.79,
+    5.44
+   ],
+   "worker_mem_mib_max": 690.5,
+   "rep": 5
+  }
+ ]
+}

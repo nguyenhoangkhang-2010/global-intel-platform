@@ -202,6 +202,58 @@ services:
     entrypoint: ["/bin/bash", "/opt/flink/submit.sh"]
     restart: "no"
 
+  # ------------------------------------------------------------------ Scale-out benchmark
+  # A separate, throw-away Flink cluster for scripts/bench_scaleout.py, so the benchmark never shares
+  # slots, state or checkpoints with the live jobs. Not part of `docker compose up` (profile "bench").
+  # Every worker is the same small machine: ONE slot, ONE vCPU, ~1.2 GB. Scaling out means adding
+  # workers (`--scale bench-taskmanager=N`), not enlarging them. -D arguments override the baked
+  # config.yaml, and they keep this cluster pointed at itself and away from the live JobManager.
+  bench-jobmanager:
+    <<: *flink
+    profiles: ["bench"]
+    command: jobmanager   # jobmanager.sh reads a 2nd argument as a host name, so no -D options here
+    environment:
+      <<: *flink-env
+      JOB_MANAGER_RPC_ADDRESS: bench-jobmanager
+      FLINK_PROPERTIES: |
+        s3.access-key: ${S3_ACCESS_KEY:-gipaccess}
+        s3.secret-key: ${S3_SECRET_KEY:-gipsecret}
+        jobmanager.memory.process.size: 800m
+        rest.address: bench-jobmanager
+    ports:
+      - "8082:8081"
+    depends_on:
+      s3-init: { condition: service_completed_successfully }
+      kafka-init: { condition: service_completed_successfully }
+    volumes:
+      - ./flink/sql:/opt/flink/sql:ro
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8081'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  bench-taskmanager:
+    <<: *flink
+    profiles: ["bench"]
+    command:
+      - taskmanager
+      - -Djobmanager.rpc.address=bench-jobmanager
+      - -Dtaskmanager.numberOfTaskSlots=1
+      - -Dtaskmanager.memory.process.size=1100m
+      - -Dtaskmanager.memory.managed.size=160m
+      - -Dtaskmanager.memory.network.min=48m
+      - -Dtaskmanager.memory.network.max=48m
+    environment:
+      <<: *flink-env
+      JOB_MANAGER_RPC_ADDRESS: bench-jobmanager
+    depends_on:
+      bench-jobmanager: { condition: service_healthy }
+    cpus: 1
+    mem_limit: 1280m
+    restart: "no"
+
   # ------------------------------------------------------------------ Transformation
   # Not part of `docker compose up`: run it on demand, e.g.  docker compose run --rm dbt build
   dbt:

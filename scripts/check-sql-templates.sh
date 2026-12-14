@@ -35,6 +35,9 @@ check() {
 
 check "flink/sql jobs"  "$submit_vars" flink/sql/10_normalize.sql flink/sql/20_serve.sql flink/sql/30_lake.sql flink/sql/40_alerts.sql
 check "flink/sql adhoc" "$adhoc_vars"  flink/sql/adhoc/*.sql
+# scripts/bench_scaleout.py fills these three (and only these) with envsubst.
+bench_vars=$(printf '%s\n' '${PARALLELISM}' '${BENCH_TOPIC}' '${CHECKPOINT_INTERVAL}' | sort -u)
+check "flink/sql bench" "$bench_vars"  flink/sql/bench/*.sql
 
 # scripts/test-alert-rules.ps1 extracts the rules between these markers; without them the test
 # would silently run on nothing.

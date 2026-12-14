@@ -28,6 +28,11 @@ jobs:
       - name: Every SQL template placeholder has a substitution
         run: bash scripts/check-sql-templates.sh
 
+      - name: Scale-out benchmark runner (arithmetic and checks)
+        run: |
+          pip install --quiet pytest
+          python -m pytest -q -p no:cacheprovider scripts/tests
+
       - name: Grafana dashboards are valid JSON
         run: |
           for f in grafana/dashboards/*.json; do

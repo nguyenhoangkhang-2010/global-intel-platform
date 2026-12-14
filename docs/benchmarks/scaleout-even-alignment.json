@@ -1,0 +1,870 @@
+{
+ "started_at": "2026-12-12T16:11:05+00:00",
+ "complete": true,
+ "topic": "bench.even",
+ "checkpoint_interval": "15 s",
+ "partitions": 12,
+ "messages": 1749902,
+ "docker_compose": "5.3.1",
+ "worker": {
+  "slots": 1,
+  "cpus": 1,
+  "memory_limit": "1280m",
+  "flink_process_memory": "1100m"
+ },
+ "summary": [
+  {
+   "workload": "aggregate",
+   "workers": 2,
+   "runs": 5,
+   "median_rows_per_s": 50634,
+   "min_rows_per_s": 43101,
+   "max_rows_per_s": 62878,
+   "median_seconds": 34.6,
+   "speedup": 1.0,
+   "efficiency": 1.0,
+   "best_speedup": 1.0,
+   "median_worker_cpu_percent": 54
+  },
+  {
+   "workload": "aggregate_aligned",
+   "workers": 2,
+   "runs": 5,
+   "median_rows_per_s": 17751,
+   "min_rows_per_s": 15214,
+   "max_rows_per_s": 201602,
+   "median_seconds": 98.6,
+   "speedup": 1.0,
+   "efficiency": 1.0,
+   "best_speedup": 1.0,
+   "median_worker_cpu_percent": 24
+  }
+ ],
+ "problems": [
+  "aggregate_aligned N=2 run 5: the last stage received 139,559 records, expected 1,749,902"
+ ],
+ "runs": [
+  {
+   "workload": "aggregate",
+   "workers": 2,
+   "seconds": 40.6,
+   "rows_per_s": 43097,
+   "job_id": "ab6bfd4626ad075f96e66718ccefc534",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 2,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 40.0
+    },
+    {
+     "name": "WindowAggregate[4] -> Calc[5] -> bench_sink[6]: Writer",
+     "parallelism": 2,
+     "read": 1749902,
+     "write": 0,
+     "seconds": 40.4
+    }
+   ],
+   "checkpoints": {
+    "completed": 2,
+    "failed": 1,
+    "avg_ms": 4264,
+    "max_ms": 4905
+   },
+   "final_stage_subtask_records": [
+    918392,
+    831510
+   ],
+   "final_stage_imbalance": 1.05,
+   "worker_cpu_samples": [
+    1.3,
+    25.3,
+    95.5,
+    98.5,
+    97.3,
+    81.5,
+    72.1,
+    99.3,
+    1.0
+   ],
+   "kafka_cpu_samples": [
+    7.08,
+    4.63,
+    12.69,
+    28.15,
+    6.36,
+    6.73,
+    31.65,
+    4.04,
+    171.87
+   ],
+   "live_taskmanager_cpu_samples": [
+    9.09,
+    33.63,
+    8.05,
+    6.17,
+    27.17,
+    18.88,
+    28.94,
+    4.51,
+    5.8
+   ],
+   "worker_mem_mib_max": 544.3,
+   "rep": 1
+  },
+  {
+   "workload": "aggregate",
+   "workers": 2,
+   "seconds": 29.5,
+   "rows_per_s": 59323,
+   "job_id": "fb5ed368ebb054d7cc519203e6a4f8a0",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 2,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 29.0
+    },
+    {
+     "name": "WindowAggregate[4] -> Calc[5] -> bench_sink[6]: Writer",
+     "parallelism": 2,
+     "read": 1749902,
+     "write": 0,
+     "seconds": 29.4
+    }
+   ],
+   "checkpoints": {
+    "completed": 2,
+    "failed": 0,
+    "avg_ms": 3079,
+    "max_ms": 3616
+   },
+   "final_stage_subtask_records": [
+    918392,
+    831510
+   ],
+   "final_stage_imbalance": 1.05,
+   "worker_cpu_samples": [
+    1.9,
+    95.0,
+    95.7,
+    84.7,
+    50.1,
+    87.4,
+    1.3
+   ],
+   "kafka_cpu_samples": [
+    3.34,
+    5.78,
+    5.26,
+    8.71,
+    3.8,
+    58.16,
+    2.86
+   ],
+   "live_taskmanager_cpu_samples": [
+    26.21,
+    5.98,
+    6.14,
+    22.57,
+    4.97,
+    8.03,
+    6.2
+   ],
+   "worker_mem_mib_max": 657.3,
+   "rep": 2
+  },
+  {
+   "workload": "aggregate",
+   "workers": 2,
+   "seconds": 36.97,
+   "rows_per_s": 47339,
+   "job_id": "79c8a80e8994aa315541c49590c9cbbe",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 2,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 36.3
+    },
+    {
+     "name": "WindowAggregate[4] -> Calc[5] -> bench_sink[6]: Writer",
+     "parallelism": 2,
+     "read": 1749902,
+     "write": 0,
+     "seconds": 36.8
+    }
+   ],
+   "checkpoints": {
+    "completed": 2,
+    "failed": 0,
+    "avg_ms": 6695,
+    "max_ms": 11126
+   },
+   "final_stage_subtask_records": [
+    918392,
+    831510
+   ],
+   "final_stage_imbalance": 1.05,
+   "worker_cpu_samples": [
+    1.9,
+    42.9,
+    50.4,
+    50.2,
+    50.0,
+    93.8,
+    54.0,
+    11.1
+   ],
+   "kafka_cpu_samples": [
+    2.86,
+    5.76,
+    3.69,
+    27.47,
+    2.6,
+    2.44,
+    5.29,
+    4.04
+   ],
+   "live_taskmanager_cpu_samples": [
+    5.52,
+    7.15,
+    6.36,
+    19.71,
+    5.31,
+    4.1,
+    42.97,
+    5.79
+   ],
+   "worker_mem_mib_max": 684.4,
+   "rep": 3
+  },
+  {
+   "workload": "aggregate",
+   "workers": 2,
+   "seconds": 34.56,
+   "rows_per_s": 50626,
+   "job_id": "e14be24e8dd16458e395b708e3809a1d",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 2,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 34.3
+    },
+    {
+     "name": "WindowAggregate[4] -> Calc[5] -> bench_sink[6]: Writer",
+     "parallelism": 2,
+     "read": 1749902,
+     "write": 0,
+     "seconds": 34.4
+    }
+   ],
+   "checkpoints": {
+    "completed": 2,
+    "failed": 0,
+    "avg_ms": 3519,
+    "max_ms": 3607
+   },
+   "final_stage_subtask_records": [
+    918392,
+    831510
+   ],
+   "final_stage_imbalance": 1.05,
+   "worker_cpu_samples": [
+    1.1,
+    82.1,
+    49.9,
+    53.2,
+    53.3,
+    95.9,
+    97.7
+   ],
+   "kafka_cpu_samples": [
+    10.02,
+    12.66,
+    2.53,
+    3.41,
+    23.48,
+    3.31,
+    148.2
+   ],
+   "live_taskmanager_cpu_samples": [
+    4.5,
+    19.38,
+    4.58,
+    4.47,
+    3.52,
+    16.51,
+    5.65
+   ],
+   "worker_mem_mib_max": 690.4,
+   "rep": 4
+  },
+  {
+   "workload": "aggregate",
+   "workers": 2,
+   "seconds": 27.83,
+   "rows_per_s": 62878,
+   "job_id": "a9b61864f907119c27d38e3d1321afc5",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 2,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 27.2
+    },
+    {
+     "name": "WindowAggregate[4] -> Calc[5] -> bench_sink[6]: Writer",
+     "parallelism": 2,
+     "read": 1749902,
+     "write": 0,
+     "seconds": 27.7
+    }
+   ],
+   "checkpoints": {
+    "completed": 1,
+    "failed": 1,
+    "avg_ms": 3387,
+    "max_ms": 3387
+   },
+   "final_stage_subtask_records": [
+    918392,
+    831510
+   ],
+   "final_stage_imbalance": 1.05,
+   "worker_cpu_samples": [
+    1.1,
+    100.2,
+    66.3,
+    62.6,
+    50.0,
+    60.9
+   ],
+   "kafka_cpu_samples": [
+    2.3,
+    118.65,
+    2.81,
+    138.83,
+    3.05,
+    20.17
+   ],
+   "live_taskmanager_cpu_samples": [
+    3.88,
+    6.33,
+    4.81,
+    15.41,
+    4.89,
+    3.9
+   ],
+   "worker_mem_mib_max": 699.3,
+   "rep": 5
+  },
+  {
+   "workload": "aggregate_aligned",
+   "workers": 2,
+   "seconds": 98.58,
+   "rows_per_s": 17752,
+   "job_id": "9767c8c23ebddcef3883520cac63ad0a",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 2,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 97.9
+    },
+    {
+     "name": "WindowAggregate[4] -> Calc[5] -> bench_sink[6]: Writer",
+     "parallelism": 2,
+     "read": 1749902,
+     "write": 0,
+     "seconds": 98.5
+    }
+   ],
+   "checkpoints": {
+    "completed": 6,
+    "failed": 0,
+    "avg_ms": 2239,
+    "max_ms": 3221
+   },
+   "final_stage_subtask_records": [
+    918392,
+    831510
+   ],
+   "final_stage_imbalance": 1.05,
+   "worker_cpu_samples": [
+    0.6,
+    95.1,
+    21.7,
+    6.0,
+    61.8,
+    24.1,
+    21.9,
+    17.8,
+    37.1,
+    73.6,
+    56.4,
+    21.5,
+    11.7,
+    25.2,
+    21.9,
+    18.0,
+    26.7
+   ],
+   "kafka_cpu_samples": [
+    2.2,
+    3.94,
+    2.71,
+    2.79,
+    3.38,
+    2.72,
+    3.85,
+    2.56,
+    18.74,
+    2.18,
+    144.4,
+    2.59,
+    12.9,
+    3.62,
+    3.66,
+    3.24,
+    3.29
+   ],
+   "live_taskmanager_cpu_samples": [
+    3.79,
+    4.21,
+    12.45,
+    4.87,
+    6.59,
+    4.04,
+    12.69,
+    25.19,
+    4.93,
+    5.54,
+    14.84,
+    4.39,
+    5.81,
+    7.05,
+    19.55,
+    5.03,
+    5.53
+   ],
+   "worker_mem_mib_max": 681.1,
+   "rep": 1
+  },
+  {
+   "workload": "aggregate_aligned",
+   "workers": 2,
+   "seconds": 114.05,
+   "rows_per_s": 15344,
+   "job_id": "2f1cb84ebaa6970815ee27981a35805a",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 2,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 113.9
+    },
+    {
+     "name": "WindowAggregate[4] -> Calc[5] -> bench_sink[6]: Writer",
+     "parallelism": 2,
+     "read": 1749902,
+     "write": 0,
+     "seconds": 114.0
+    }
+   ],
+   "checkpoints": {
+    "completed": 7,
+    "failed": 1,
+    "avg_ms": 2401,
+    "max_ms": 3730
+   },
+   "final_stage_subtask_records": [
+    918392,
+    831510
+   ],
+   "final_stage_imbalance": 1.05,
+   "worker_cpu_samples": [
+    0.8,
+    102.1,
+    49.7,
+    17.5,
+    25.9,
+    26.3,
+    53.3,
+    43.8,
+    24.7,
+    23.5,
+    21.0,
+    28.8,
+    25.7,
+    8.5,
+    29.8,
+    12.0,
+    24.9,
+    13.8,
+    13.1,
+    4.7
+   ],
+   "kafka_cpu_samples": [
+    2.88,
+    5.49,
+    3.11,
+    2.57,
+    91.09,
+    6.67,
+    123.82,
+    3.15,
+    5.18,
+    3.09,
+    3.42,
+    4.18,
+    3.53,
+    3.51,
+    3.57,
+    3.88,
+    3.42,
+    63.69,
+    4.94,
+    91.72
+   ],
+   "live_taskmanager_cpu_samples": [
+    12.46,
+    18.19,
+    27.27,
+    5.0,
+    6.84,
+    16.34,
+    5.51,
+    5.35,
+    5.11,
+    16.45,
+    5.23,
+    6.56,
+    5.54,
+    15.88,
+    4.61,
+    5.36,
+    8.62,
+    14.62,
+    6.36,
+    4.61
+   ],
+   "worker_mem_mib_max": 683.9,
+   "rep": 2
+  },
+  {
+   "workload": "aggregate_aligned",
+   "workers": 2,
+   "seconds": 88.19,
+   "rows_per_s": 19841,
+   "job_id": "887995a82480efd82e54b5f7f8e02bb1",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 2,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 87.9
+    },
+    {
+     "name": "WindowAggregate[4] -> Calc[5] -> bench_sink[6]: Writer",
+     "parallelism": 2,
+     "read": 1749902,
+     "write": 0,
+     "seconds": 88.1
+    }
+   ],
+   "checkpoints": {
+    "completed": 5,
+    "failed": 1,
+    "avg_ms": 2124,
+    "max_ms": 2597
+   },
+   "final_stage_subtask_records": [
+    918392,
+    831510
+   ],
+   "final_stage_imbalance": 1.05,
+   "worker_cpu_samples": [
+    0.9,
+    69.2,
+    70.0,
+    15.9,
+    24.9,
+    4.7,
+    11.1,
+    13.0,
+    20.4,
+    20.2,
+    34.5,
+    56.0,
+    32.2,
+    11.2,
+    28.0,
+    28.4
+   ],
+   "kafka_cpu_samples": [
+    3.51,
+    192.19,
+    3.8,
+    185.45,
+    3.84,
+    21.38,
+    3.18,
+    3.2,
+    3.41,
+    3.35,
+    4.52,
+    3.36,
+    2.89,
+    2.62,
+    165.04,
+    4.93
+   ],
+   "live_taskmanager_cpu_samples": [
+    5.88,
+    16.91,
+    10.6,
+    16.7,
+    4.79,
+    5.16,
+    6.17,
+    13.3,
+    4.55,
+    5.44,
+    4.43,
+    15.93,
+    4.31,
+    4.53,
+    9.4,
+    16.45
+   ],
+   "worker_mem_mib_max": 680.7,
+   "rep": 3
+  },
+  {
+   "workload": "aggregate_aligned",
+   "workers": 2,
+   "seconds": 115.02,
+   "rows_per_s": 15214,
+   "job_id": "7728d0d630e13741a6e5ac3c9de3e860",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 2,
+     "read": 0,
+     "write": 1749902,
+     "seconds": 114.9
+    },
+    {
+     "name": "WindowAggregate[4] -> Calc[5] -> bench_sink[6]: Writer",
+     "parallelism": 2,
+     "read": 1749902,
+     "write": 0,
+     "seconds": 114.9
+    }
+   ],
+   "checkpoints": {
+    "completed": 8,
+    "failed": 0,
+    "avg_ms": 2448,
+    "max_ms": 5600
+   },
+   "final_stage_subtask_records": [
+    918392,
+    831510
+   ],
+   "final_stage_imbalance": 1.05,
+   "worker_cpu_samples": [
+    0.7,
+    94.8,
+    50.5,
+    6.7,
+    36.2,
+    2.8,
+    28.7,
+    21.3,
+    28.0,
+    56.2,
+    21.2,
+    19.0,
+    35.3,
+    21.9,
+    32.1,
+    54.8,
+    18.5,
+    11.5,
+    6.5,
+    6.6,
+    0.7
+   ],
+   "kafka_cpu_samples": [
+    2.74,
+    3.95,
+    63.76,
+    2.62,
+    104.73,
+    2.98,
+    183.37,
+    3.86,
+    17.77,
+    5.75,
+    3.41,
+    3.16,
+    9.13,
+    3.8,
+    4.41,
+    3.35,
+    2.93,
+    4.34,
+    4.01,
+    165.11,
+    2.83
+   ],
+   "live_taskmanager_cpu_samples": [
+    5.86,
+    16.89,
+    5.12,
+    4.47,
+    4.56,
+    5.42,
+    21.85,
+    7.02,
+    5.3,
+    5.94,
+    14.44,
+    5.15,
+    5.16,
+    7.07,
+    15.95,
+    6.03,
+    4.67,
+    4.98,
+    19.72,
+    4.7,
+    5.06
+   ],
+   "worker_mem_mib_max": 690.8,
+   "rep": 4
+  },
+  {
+   "workload": "aggregate_aligned",
+   "workers": 2,
+   "seconds": 8.68,
+   "rows_per_s": 201509,
+   "job_id": "d45f8d6a750eaf49a4df6ca4085d0df4",
+   "vertices": [
+    {
+     "name": "Source: bench_src[1] -> Calc[2]",
+     "parallelism": 2,
+     "read": 0,
+     "write": 139559,
+     "seconds": 8.5
+    },
+    {
+     "name": "WindowAggregate[4] -> Calc[5] -> bench_sink[6]: Writer",
+     "parallelism": 2,
+     "read": 139559,
+     "write": 0,
+     "seconds": 8.6
+    }
+   ],
+   "checkpoints": {
+    "completed": 7,
+    "failed": 0,
+    "avg_ms": 2064,
+    "max_ms": 3362
+   },
+   "final_stage_subtask_records": [
+    75993,
+    63566
+   ],
+   "final_stage_imbalance": 1.09,
+   "worker_cpu_samples": [
+    0.7,
+    102.2,
+    52.4,
+    49.8,
+    29.1,
+    23.8,
+    37.3,
+    28.1,
+    1.3,
+    93.5,
+    65.6,
+    28.5,
+    22.5,
+    27.5,
+    19.7,
+    32.6,
+    3.0,
+    4.2,
+    14.1,
+    13.8,
+    10.3,
+    30.9,
+    1.4
+   ],
+   "kafka_cpu_samples": [
+    2.83,
+    14.84,
+    3.51,
+    3.08,
+    4.2,
+    4.23,
+    4.61,
+    3.76,
+    3.19,
+    3.69,
+    65.56,
+    3.57,
+    188.21,
+    3.64,
+    218.21,
+    3.54,
+    99.6,
+    3.86,
+    21.58,
+    8.02,
+    5.23,
+    5.19,
+    6.13
+   ],
+   "live_taskmanager_cpu_samples": [
+    16.75,
+    18.74,
+    5.72,
+    4.92,
+    23.34,
+    18.38,
+    8.1,
+    5.23,
+    5.34,
+    16.44,
+    6.87,
+    5.5,
+    19.3,
+    17.71,
+    10.51,
+    5.21,
+    7.81,
+    5.89,
+    10.3,
+    22.36,
+    10.33,
+    8.8,
+    10.15
+   ],
+   "worker_mem_mib_max": 712.5,
+   "rep": 5
+  }
+ ]
+}
