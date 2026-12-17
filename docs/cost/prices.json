@@ -1,0 +1,21 @@
+{
+  "_about": "Inputs to scripts/cost_model.py. Change a number here and re-run 'cost_model.py model'; nothing is hard-coded in the script. Self-managed on EC2 (the stack is docker compose, so this is the like-for-like deployment); managed services (MSK, RDS, EMR) are not priced.",
+  "as_of": "2026-12-16",
+  "region_note": "On-demand Linux. The source page does not state the region in its text. The figures equal the us-east-1 list prices the author knows (for example m7g.large $0.0816/h), so they are treated as us-east-1, but this was not confirmed on the page.",
+  "instances_source": "https://instances.vantage.sh/aws/ec2/<type>, each page 'Updated 12/16/2026'; the precise 'starting at' hourly figure is used, not the rounded one",
+  "instances": [
+    {"name": "c7g.large",   "vcpu": 2, "ram_gb": 4,  "usd_hour": 0.0725},
+    {"name": "c7g.xlarge",  "vcpu": 4, "ram_gb": 8,  "usd_hour": 0.145},
+    {"name": "c7g.2xlarge", "vcpu": 8, "ram_gb": 16, "usd_hour": 0.29},
+    {"name": "m7g.large",   "vcpu": 2, "ram_gb": 8,  "usd_hour": 0.0816},
+    {"name": "m7g.xlarge",  "vcpu": 4, "ram_gb": 16, "usd_hour": 0.1632},
+    {"name": "m7g.2xlarge", "vcpu": 8, "ram_gb": 32, "usd_hour": 0.3264},
+    {"name": "r7g.large",   "vcpu": 2, "ram_gb": 16, "usd_hour": 0.1071},
+    {"name": "r7g.xlarge",  "vcpu": 4, "ram_gb": 32, "usd_hour": 0.2142},
+    {"name": "r7g.2xlarge", "vcpu": 8, "ram_gb": 64, "usd_hour": 0.4284}
+  ],
+  "storage_usd_gb_month": {"block": 0.08, "object": 0.023},
+  "storage_verified": false,
+  "storage_note": "block = EBS gp3, object = S3 Standard first 50 TB. NOT read from a price page in this session (the pages did not render their tables to the fetcher): these are the author's recollection of the us-east-1 list prices. Check them on aws.amazon.com/ebs/pricing and /s3/pricing before quoting. Storage is the smaller part of the total, see docs/results.md.",
+  "not_priced": ["data transfer out of the VPC", "requests (S3 PUT/GET)", "IOPS and throughput above the gp3 baseline", "EBS snapshots and backups", "support plan", "engineering time"]
+}

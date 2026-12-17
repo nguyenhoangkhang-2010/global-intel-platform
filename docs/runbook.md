@@ -440,6 +440,33 @@ Things that went wrong, so they are not repeated:
 - **Results are noisy**: the same configuration varied up to 3x on a machine that also runs the live
   stack. Use medians and look at the range; five runs is the minimum.
 
+## Cost model
+
+Measures CPU, memory, disk and network per container over a window and prices the result
+(`scripts/cost_model.py`, standard library only; results in `docs/cost`, see
+[results.md](results.md#cost-of-processing)). About 25 minutes in all:
+
+```powershell
+python scripts/cost_model.py measure --label idle --seconds 600
+python scripts/cost_model.py measure --label bulk --command "docker compose exec -T ingest python -m gip_ingest backfill --sources weather,air --start 2024-05-27 --end 2024-07-26 --cities 30"
+python scripts/cost_model.py measure --label maintenance-bulk --command "docker compose exec -T lake-maintenance bash /app/entrypoint.sh run"
+python scripts/cost_model.py measure --label maintenance --command "docker compose exec -T lake-maintenance bash /app/entrypoint.sh run"
+python scripts/cost_model.py model > docs/cost/report.md
+```
+
+- **The bulk window must be data the store has never seen,** or the sinks only see re-deliveries.
+  Check `select domain, min(event_time) from observations group by 1` and pick dates before it.
+  Every bulk window adds about 446 k rows to PostgreSQL, Kafka and the lake for good.
+- **Run the backfill with `exec` in the live `ingest` container,** not `docker compose run`: a run
+  container is not in `docker compose ps`, so its CPU would not be counted.
+- **Let the stack settle first** (a few minutes after any restart, or the JVMs are still catching
+  up) and do not overlap a dbt refresh (every 5 minutes) or the hourly maintenance loop; a dbt
+  refresh inside the bulk window raised serving-db's marginal CPU from 43 to 75 CPU-s per million.
+- **Check all four jobs run** (`curl localhost:8081/jobs/overview`): a missing `gip-lake` silently
+  removes its cost from the numbers.
+- Prices are inputs, in `docs/cost/prices.json`. Options of `model`: `--rates`, `--utilisation`,
+  `--retention-months`, `--breakdown-rate`.
+
 ## Bulk loads and event-time windows
 
 Flink's hourly windows (`obs_1h`) drop events that arrive behind the watermark. A bulk replay
@@ -490,5 +517,7 @@ FROM observations WHERE processed_at > now() - interval '30 minutes';
 | `remove_orphan_files` fails with `No FileSystem for scheme "s3"` | Iceberg 1.9.2's SQL procedure lists files through a Hadoop filesystem and the Spark image has none for `s3://` | `maintain.py` lists the bucket with boto3 and hands the list to Iceberg's action (`compareToFileList`); Iceberg still decides what is referenced |
 | `docker compose` says the daemon is not running, or every container shows `Exited (137/143)` together | Docker Desktop's engine restarted (it did several times while this was built, with other projects on the same engine) | start Docker Desktop, then `docker compose up -d`. Volumes persist, `flink-submit` resubmits the jobs and they continue from the committed Kafka offsets (sinks are idempotent). Whatever sources published while it was down is missed unless they keep history (see "Backfill after downtime" in the roadmap) |
 | A replay stops with `counted N rows but read M` | the lake returned a different number of rows for one pinned snapshot than it counted for the same query (seen 5 times on 2026-12-12 around a Docker restart, extra rows that equality deletes should have hidden; 18 later repeats were clean) | delete the replay topic and run it again; if it repeats, run `lake-maintenance report` and `run --verify` and open an issue with the snapshot id. `--no-count-check` skips the check |
+| Catalog answers 404 `NotFoundException: Location does not exist: s3://lakehouse/warehouse/.../NNNNN-....metadata.json`, maintenance fails every hour, no `gip-lake` job | the catalog's current metadata file is gone from S3 (lost in a hard Docker stop; see [results.md](results.md#hard-stop-of-the-docker-engine-found-2026-12-16)) | `DELETE /v1/namespaces/gip/tables/observations?purgeRequested=false` on the REST catalog, remove the warehouse prefix, rebuild from Kafka as in "Replay / rebuild a sink from Kafka" |
+| After a lake rebuild `verify-consistency` shows PostgreSQL ahead by a few hundred rows, all from one poll | Kafka lost the last seconds of its log in a hard stop; PostgreSQL had already read them | fetch the source again for that window (`ingest backfill --sources ... --start ... --end ...`); it is idempotent |
 | `s3-init` fails on second `up` | `create-bucket` is not idempotent | script checks `head-bucket` first |
 | Port already allocated | another project owns 3000/9090 | Grafana is on 3001, Prometheus on 9095 |
