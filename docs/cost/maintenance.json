@@ -1,0 +1,120 @@
+{
+  "label": "maintenance",
+  "started_at": "2026-12-16T14:00:34+00:00",
+  "seconds": 63.9,
+  "command": "docker compose exec -T lake-maintenance bash /app/entrypoint.sh run",
+  "observations": 0,
+  "new_rows": 0,
+  "storage_growth": {
+    "serving_db": 0,
+    "kafka": 47593,
+    "lake": 24163
+  },
+  "containers": {
+    "alert-sink": {
+      "disk_read": 12288,
+      "disk_write": 0,
+      "net_rx": 462,
+      "net_tx": 0,
+      "cpu_s": 0.04174500000000014,
+      "mem": 12435456
+    },
+    "dbt-refresh": {
+      "disk_read": 0,
+      "disk_write": 0,
+      "net_rx": 462,
+      "net_tx": 0,
+      "cpu_s": 0.033706999999992604,
+      "mem": 70631424
+    },
+    "flink-jobmanager": {
+      "disk_read": 0,
+      "disk_write": 4927488,
+      "net_rx": 2598164,
+      "net_tx": 2552354,
+      "cpu_s": 1.5900629999999865,
+      "mem": 1261322240
+    },
+    "flink-taskmanager": {
+      "disk_read": 3371008,
+      "disk_write": 52969472,
+      "net_rx": 1441491,
+      "net_tx": 24334368,
+      "cpu_s": 6.779253000000153,
+      "mem": 2516856832
+    },
+    "grafana": {
+      "disk_read": 17281024,
+      "disk_write": 139264,
+      "net_rx": 1460,
+      "net_tx": 1310,
+      "cpu_s": 0.22935199999999867,
+      "mem": 192540672
+    },
+    "iceberg-rest": {
+      "disk_read": 2383872,
+      "disk_write": 3248128,
+      "net_rx": 924324,
+      "net_tx": 322201,
+      "cpu_s": 0.6737019999999916,
+      "mem": 278241280
+    },
+    "ingest": {
+      "disk_read": 0,
+      "disk_write": 450560,
+      "net_rx": 18794,
+      "net_tx": 9158,
+      "cpu_s": 0.0611069999999998,
+      "mem": 62173184
+    },
+    "kafka": {
+      "disk_read": 5255168,
+      "disk_write": 1667072,
+      "net_rx": 494477,
+      "net_tx": 644995,
+      "cpu_s": 24.87700900000027,
+      "mem": 1434980352
+    },
+    "kafka-ui": {
+      "disk_read": 16384,
+      "disk_write": 4902912,
+      "net_rx": 98210,
+      "net_tx": 3486,
+      "cpu_s": 0.09731899999999882,
+      "mem": 258211840
+    },
+    "lake-maintenance": {
+      "disk_read": 12955648,
+      "disk_write": 1171456,
+      "net_rx": 8143032,
+      "net_tx": 1312363,
+      "cpu_s": 48.54613100000006,
+      "mem": 252489728
+    },
+    "postgres": {
+      "disk_read": 43802624,
+      "disk_write": 184320,
+      "net_rx": 1772,
+      "net_tx": 998,
+      "cpu_s": 5.365000000000009,
+      "mem": 2416123904
+    },
+    "prometheus": {
+      "disk_read": 3436544,
+      "disk_write": 569344,
+      "net_rx": 2040259,
+      "net_tx": 35850,
+      "cpu_s": 0.5421329999999784,
+      "mem": 172392448
+    },
+    "s3": {
+      "disk_read": 9883648,
+      "disk_write": 42196992,
+      "net_rx": 22771929,
+      "net_tx": 11380770,
+      "cpu_s": 6.471709999999916,
+      "mem": 981061632
+    }
+  },
+  "unread_containers": []
+}

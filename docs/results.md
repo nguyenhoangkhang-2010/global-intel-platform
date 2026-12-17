@@ -58,6 +58,23 @@ being processed (3.36 M rows already stored).
 | State recovery | all jobs restored from the last S3 checkpoint (`restored=1`, lake `restored=2`) |
 | Data loss / duplication afterwards | none: Postgres and Iceberg identical, no duplicate keys |
 
+### Hard stop of the Docker engine (found 2026-12-16)
+
+The experiment above kills one TaskManager. The engine itself stopped uncleanly several times
+between 2026-12-12 and 2026-12-14 (three times while the scale-out benchmark pushed the VM's memory
+to its limit, and once, on 12-14, for a reason I do not know), which kills every container at once.
+It cost two things:
+
+| What was lost | What it looked like | Fix |
+|---|---|---|
+| The newest Iceberg metadata file in S3 | the catalog pointed to `01326-....metadata.json` but S3 ended at `01325` (2026-12-12 19:20). The table returned 404, `gip-lake` could not be submitted and the hourly maintenance failed every cycle: **the lake had been dead for four days and nothing alerted** | dropped the table from the catalog (REST `DELETE`, no purge), removed the warehouse prefix (7,302 objects, 323 MB), resubmitted `gip-lake` with a new consumer group from the earliest offset. It read the whole log and caught up in under two minutes |
+| The last ~70 s of the Kafka log | one UK EA poll (2026-12-14 17:28:59 UTC, 125 stations, 366 rows) is in PostgreSQL but not in Kafka: the last message of every partition is 17:27:40-17:27:50. One broker, no replica, no fsync; the serving job had read them from the page cache before the stop | the lake rebuilt from Kafka lacks them, so `verify-consistency` shows flood 366 behind; fetch the same readings again (`ingest backfill --sources river_level --start 2026-12-13 --end 2026-12-14`, idempotent) |
+
+After the rebuild `air_quality` (2,854,950), `weather` (2,852,850) and `traffic` (2,078) matched
+PostgreSQL exactly, including the 446 k rows backfilled while the lake job was down. The causes are
+inferred from timing and from what was missing, not observed. Roadmap: Kafka and object-store
+durability, and an alert on a dead lake job.
+
 An earlier, uncontrolled run (nothing restarted the TaskManager for 5 minutes) ended the same way:
 once restarted, the jobs caught up from the committed offsets and the two sinks matched exactly.
 
@@ -98,8 +115,84 @@ unaffected.
 | Iceberg on S3 (Parquet + zstd, 1,233 objects) | 140 MB | ~26 B |
 | Kafka (all topics, lz4) | 326 MB | n/a |
 
-The lake is ~19x smaller than the serving store. Not modeled yet: cloud cost per million
-observations (see [roadmap](roadmap.md)). Timescale native compression is not enabled.
+The lake is ~19x smaller than the serving store. Cloud cost per million observations is in
+[Cost of processing](#cost-of-processing). Timescale native compression is not enabled.
+
+## Cost of processing
+
+Measured on 2026-12-16 with `scripts/cost_model.py`; the raw windows are `docs/cost/*.json` and the
+generated tables `docs/cost/report.md`. For each container it reads the cgroup counters (CPU,
+memory, disk and network bytes) before and after a window. One observation is one message on
+`clean.observations`.
+
+| Window | What ran | Result |
+|---|---|---|
+| idle | nothing extra, 601 s | 552 observations (0.9 per second, the live rate) |
+| bulk | `ingest backfill` of weather and air quality, 30 cities, 2024-07-27 to 2024-09-26, run inside the live `ingest` container, then wait until the sinks stop growing | 446,421 observations, all first-seen, in 145 s |
+| maintenance | one Spark run right after the bulk load (70 s) and one on a quiet lake (64 s) | 55 and 49 CPU-s |
+
+Fixed cost is the idle CPU per second plus one quiet maintenance run per hour. Marginal cost is the
+bulk window's CPU above the idle rate, per million observations (plus, for the lake, what the
+maintenance run needed beyond a quiet one).
+
+| Component | Fixed vCPU | Marginal CPU-s per M obs | Disk written per M obs |
+|---|---|---|---|
+| ingest | 0.001 | 4.0 | 0.5 MB |
+| kafka | 0.234 | 54.4 | 50 MB |
+| flink (all four jobs, one container each for JobManager and TaskManager) | 0.129 | 242.4 | 1.1 GB |
+| serving-db (TimescaleDB) | 0.060 | 75.1 | 3.7 GB |
+| lake-storage (S3 store and REST catalog) | 0.060 | 14.6 | 12 MB |
+| lake-maintenance (Spark) | 0.014 | 15.1 | none |
+| transform (dbt) | 0.013 | 4.6 | 2 MB |
+| observability | 0.012 | 0.4 | 5 MB |
+
+In total about 411 CPU-seconds per million observations: one fully used vCPU moves about 2,400
+observations per second end to end. Growth per new row: serving DB 462 B, Kafka 45 B (all topics),
+lake 15 B (the table's bytes in S3, measured before the compaction run).
+
+Priced as self-managed Graviton instances, on demand, sized for 60 % CPU utilisation, keeping 12
+months in all three stores (inputs in `docs/cost/prices.json`, change them and run
+`python scripts/cost_model.py model`):
+
+| Sustained rate | Monthly total | per million obs | Compute | Storage |
+|---|---|---|---|---|
+| 1 obs/s | $271 | $103.24 | $271 | $0 |
+| 10 obs/s | $272 | $10.34 | $271 | $1 |
+| 100 obs/s | $277 | $1.05 | $271 | $6 |
+| 1,000 obs/s | $328 | $0.125 | $271 | $57 |
+| 10,000 obs/s | $949 | $0.036 | $377 | $572 |
+
+At 1,000 obs/s the bill is five small instances (Kafka, Flink, TimescaleDB, S3 and catalog, and one
+shared host for ingest, dbt, maintenance and monitoring) plus storage.
+
+Reading it:
+- **The floor dominates up to about a thousand observations per second.** Five instances cost $271 a
+  month, and the compute bill does not move, whether 1 or 1,000 observations a second arrive. This stack's live rate is about 0.9 a second,
+  so today it pays about $100 per million observations: the price of an idle pipeline, not of data.
+  Kafka alone idles at 0.23 vCPU.
+- **Flink is 59 % of the marginal CPU** (242 of 411 CPU-s per million). That is ten times the 23
+  CPU-s per million of the scale-out benchmark's `dedup` job, because four jobs each parse JSON and
+  two write to external stores (JDBC upserts, Parquet with equality deletes). The cgroup is per
+  container, so the four jobs cannot be separated here.
+- **Storage is mostly the serving database.** A row costs 462 B there against 15 B in the lake (31x),
+  and TimescaleDB writes 3.7 GB per million observations (about 8x the row size: WAL and three
+  indexes). At 10,000 obs/s storage is 60 % of the bill. That rate is also the serving database's
+  measured ceiling (about 10 k rows/s, see Throughput), so the last row is the edge of one node.
+
+What the numbers do not say:
+- **One bulk window.** An earlier window, before the lake job existed (so without it), gave Kafka 52
+  and serving-db 43 CPU-s per million against 54 and 75 here. The later window had a dbt refresh
+  inside it, and dbt runs in the database. Treat serving-db as 43-75; at 10,000 obs/s that is 0.4
+  to 0.8 vCPU, which moves the monthly total by a few dollars.
+- **RAM is what was resident at 6.7 M rows.** TimescaleDB's working set and Flink's state grow with
+  the data, so a real deployment needs more than this model buys.
+- **Linear extrapolation, one node per role.** No sharding, no extra brokers, no cross-zone traffic.
+- **Retention is 12 months everywhere,** including Kafka, whose retention here is infinite by design.
+- **Prices.** EC2 hourly prices are from instances.vantage.sh on 2026-12-16; the page does not state
+  its region (the values match us-east-1 list prices). The storage prices (EBS gp3 $0.08, S3
+  $0.023 per GB-month) were not read from a price page and are **unverified**. Not priced: data
+  transfer, requests, IOPS above baseline, backups, support, people, and managed services (MSK,
+  RDS, EMR).
 
 ## Lake maintenance
 

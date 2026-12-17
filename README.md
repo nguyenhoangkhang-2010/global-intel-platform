@@ -195,6 +195,25 @@ threefold, and I could not find out why (checkpointing, key skew, Kafka and wate
 tested and ruled out). Single machine, live stack running alongside, 3 workers at most:
 [docs/results.md](docs/results.md#scale-out) has the full tables and what they do not show.
 
+## Cost of processing
+
+`scripts/cost_model.py` reads each container's cgroup counters around an idle window and a bulk
+backfill, then prices the result for self-managed Graviton instances (inputs in
+`docs/cost/prices.json`). Measured on 446 k first-seen observations:
+
+| | |
+|---|---|
+| CPU for the whole pipeline | about 411 CPU-s per million observations (Flink 59 %, serving DB 18 %, Kafka 13 %) |
+| Bytes per observation | serving DB 462 B, Kafka 45 B, lake 15 B |
+| Cost floor | $271 a month of compute (five small instances), unchanged up to 1,000 observations a second |
+| At 1,000 obs/s | $328 a month, $0.125 per million observations |
+| At the live rate (0.9 obs/s) | about $100 per million: the price of an idle pipeline |
+
+One bulk window only, and the storage prices are unverified: see
+[docs/results.md](docs/results.md#cost-of-processing). While measuring it, a hard stop of the Docker
+engine turned out to have killed the lake job for four days and cost Kafka its last 70 seconds
+([what happened](docs/results.md#hard-stop-of-the-docker-engine-found-2026-12-16)).
+
 ## Data sources (all free, no API key)
 
 | Source | Format quirks the pipeline has to absorb |
@@ -255,8 +274,9 @@ lake-maintenance/  Spark + Iceberg image: compaction, snapshot expiry, orphan re
                    replay from the lake with time travel, tests
 observability/     Prometheus scrape config
 scripts/           topic creation, chaos experiment, consistency check, lake queries,
-                   scale-out benchmark (bench_scaleout.py, tests in scripts/tests)
-docs/              runbook, measured results, roadmap; benchmarks/ holds every benchmark run as JSON
+                   scale-out benchmark (bench_scaleout.py), cost model (cost_model.py),
+                   their tests in scripts/tests
+docs/              runbook, measured results, roadmap; benchmarks/ and cost/ hold every run as JSON
 .gitattributes     keeps shell scripts LF so they run inside Linux containers
 ```
 
@@ -269,7 +289,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request:
 
 | Job | Checks |
 |---|---|
-| Static checks | `docker compose config`, shellcheck, SQL template placeholders (`scripts/check-sql-templates.sh`), dashboard JSON, generated dashboards up to date (`scripts/build_dashboards.py --check`), YAML, the scale-out runner's tests (`scripts/tests`) |
+| Static checks | `docker compose config`, shellcheck, SQL template placeholders (`scripts/check-sql-templates.sh`), dashboard JSON, generated dashboards up to date (`scripts/build_dashboards.py --check`), YAML, the scale-out runner's and the cost model's tests (`scripts/tests`) |
 | Ingestion unit tests | `pytest` over the connectors' parsing logic (no network, no Kafka) |
 | Lake maintenance | builds the `lake-maintenance` image and runs its 65 tests inside it: planning logic, plus compaction, snapshot expiry, orphan removal, the damage check and replay (time travel, windows, filters, one pinned snapshot) on a throwaway Iceberg table |
 | Database schema | applies `db/init` twice to an empty TimescaleDB + PostGIS and asserts hypertables, the continuous aggregate, idempotent upserts and the geometry trigger (`scripts/check-db-init.sh`) |
@@ -288,7 +308,7 @@ Done and verified end-to-end: ingestion, three Flink SQL jobs, TimescaleDB/PostG
 lake, Grafana, Prometheus metrics, chaos + consistency scripts.
 
 Not built yet (the original brief lists them; they are honest next steps, see
-[docs/roadmap.md](docs/roadmap.md)): cost model, Airflow
+[docs/roadmap.md](docs/roadmap.md)): Airflow
 orchestration, data lineage, Superset, Debezium CDC, MQTT ingestion, schema registry.
 
 Deviation from the brief: MinIO's community images can no longer be pulled (Docker Hub and Quay both

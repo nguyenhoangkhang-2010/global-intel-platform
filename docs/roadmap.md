@@ -44,7 +44,12 @@ runs in `docker-compose.yml` today.
 | Scale-out: window workload | open | the hourly-window aggregate does not use its workers beyond 1 (40-60 % CPU, 2-4x run-to-run spread); five hypotheses ruled out, cause unknown. Next: look at RocksDB state I/O and per-operator busy time in the Flink UI during a run |
 | Scale-out: more than 3 workers | not built | needs more memory than the 12 GB Docker VM has next to the live stack, or another machine; also several Kafka partitions per broker and a second broker |
 | Inconsistent Iceberg reads | open | five reads of one pinned snapshot returned extra rows on 2026-12-12 (18 later repeats were clean); `replay` now detects it, the cause (Iceberg 1.9.2 equality-delete read, or the S3 store under load) is not known |
-| Cost of processing | not built | measure CPU-seconds and bytes per million observations, extrapolate to cloud pricing |
+| Cost of processing | **done, partly** | `scripts/cost_model.py`: about 411 CPU-s and 462 B (serving DB) per million observations; a $271/month compute floor of five small instances up to 1,000 obs/s, $0.125 per million there ([results](results.md#cost-of-processing)) |
+| Cost model: confidence | open | one bulk window; serving-db marginal CPU is 43-75 CPU-s per million depending on whether a dbt refresh fell inside it. Repeat with the dbt loop paused, split the four Flink jobs (a TaskManager each, or Flink's per-operator busy time), verify the EBS and S3 storage prices, price managed services (MSK, RDS) |
+| Kafka durability | not built | one broker, no replica, no fsync: a hard Docker stop lost the last ~70 s of `clean.observations` (366 rows that PostgreSQL had already read). Options: replication, `log.flush.interval.messages`, or accept and document; ties to Multi-broker HA |
+| Object-store durability | not built | the same stop lost the newest Iceberg metadata file in SeaweedFS and the lake silently stopped for four days. Options: a startup check that the catalog's current metadata file exists, a longer `stop_grace_period` for `s3` and `iceberg-rest` |
+| Alert on a dead lake job | not built | no alert fired while `gip-lake` was missing and maintenance failed hourly; alert on a missing RUNNING job and on consecutive maintenance failures |
+| Gap left by the Kafka loss | open | 366 UK EA readings from 2026-12-14 17:28:59 are in PostgreSQL, not in the lake; fetching them again takes about an hour (`ingest backfill --sources river_level --start 2026-12-13 --end 2026-12-14`) |
 | Multi-broker HA | not built | single broker, single TaskManager, no JobManager HA |
 
 ## Data sources
@@ -63,7 +68,7 @@ runs in `docker-compose.yml` today.
 ## Suggested order
 
 1. Replay-from-Iceberg, lake maintenance and the dbt marts are done.
-2. Cost model (completes "cost"); the scale-out benchmark is done.
+2. Done: the cost model and the scale-out benchmark.
 3. Airflow orchestration around the maintenance and dbt loops.
 4. Lineage (OpenLineage) and Superset.
 5. MQTT and Debezium if the narrative needs them.
