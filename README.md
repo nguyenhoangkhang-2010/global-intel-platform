@@ -211,8 +211,28 @@ backfill, then prices the result for self-managed Graviton instances (inputs in
 
 One bulk window only, and the storage prices are unverified: see
 [docs/results.md](docs/results.md#cost-of-processing). While measuring it, a hard stop of the Docker
-engine turned out to have killed the lake job for four days and cost Kafka its last 70 seconds
+engine turned out to have killed the lake job for four days and cost Kafka the end of its log (70 seconds on one stop, about six minutes on another)
 ([what happened](docs/results.md#hard-stop-of-the-docker-engine-found-2026-12-16)).
+
+## Orchestration (Airflow)
+
+A second compose file puts Airflow in place of the two timer loops and adds a backfill and a
+consistency check as DAGs. Opt-in:
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.airflow.yml up -d     # UI: http://localhost:8090
+```
+
+| DAG | When | |
+|---|---|---|
+| `dbt_refresh` | every 5 min | `dbt run`, as the `dbt-refresh` loop did |
+| `lake_maintenance` | hourly | compact, expire, remove orphans, report |
+| `consistency_check` | hourly | distinct observations per domain in PostgreSQL against the lake; a difference is sent to the alert sink |
+| `backfill` | by hand | `ingest backfill` with the window as parameters (dates required) |
+
+Tasks run `docker exec` inside the services that already hold the right mounts and credentials. A
+failed task becomes an `airflow_<dag>_failed` alert. Development setup (one container, no login, the
+Docker socket mounted); details and limits in [docs/runbook.md](docs/runbook.md#orchestration-with-airflow).
 
 ## Data sources (all free, no API key)
 
@@ -270,6 +290,8 @@ db/init/           TimescaleDB hypertables, PostGIS geometry trigger, continuous
 dbt/               analytics layer: staging, intermediate models, flood-risk marts, tests
 grafana/           provisioned datasources, the overview dashboard, and the five use-case dashboards
                    (generated: scripts/build_dashboards.py + grafana/dashboardlib.py)
+airflow/           DAGs (dbt refresh, lake maintenance, consistency check, backfill), the code they
+                   share (include/) and its tests; run by docker-compose.airflow.yml
 lake-maintenance/  Spark + Iceberg image: compaction, snapshot expiry, orphan removal, verification,
                    replay from the lake with time travel, tests
 observability/     Prometheus scrape config
@@ -289,9 +311,10 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request:
 
 | Job | Checks |
 |---|---|
-| Static checks | `docker compose config`, shellcheck, SQL template placeholders (`scripts/check-sql-templates.sh`), dashboard JSON, generated dashboards up to date (`scripts/build_dashboards.py --check`), YAML, the scale-out runner's and the cost model's tests (`scripts/tests`) |
+| Static checks | `docker compose config`, shellcheck, SQL template placeholders (`scripts/check-sql-templates.sh`), dashboard JSON, generated dashboards up to date (`scripts/build_dashboards.py --check`), YAML, the scale-out runner's and the cost model's tests (`scripts/tests`), the Airflow override, the DAGs' logic tests |
 | Ingestion unit tests | `pytest` over the connectors' parsing logic (no network, no Kafka) |
-| Lake maintenance | builds the `lake-maintenance` image and runs its 65 tests inside it: planning logic, plus compaction, snapshot expiry, orphan removal, the damage check and replay (time travel, windows, filters, one pinned snapshot) on a throwaway Iceberg table |
+| Lake maintenance | builds the `lake-maintenance` image and runs its 71 tests inside it: planning logic, plus compaction, snapshot expiry, orphan removal, the damage check and replay (time travel, windows, filters, one pinned snapshot) on a throwaway Iceberg table |
+| Airflow DAGs | loads the four DAGs in the Airflow image the stack runs (version read from `docker-compose.airflow.yml`) and checks their schedules, parameters and failure callback |
 | Database schema | applies `db/init` twice to an empty TimescaleDB + PostGIS and asserts hypertables, the continuous aggregate, idempotent upserts and the geometry trigger (`scripts/check-db-init.sh`) |
 
 Run the same checks locally:
@@ -308,8 +331,7 @@ Done and verified end-to-end: ingestion, three Flink SQL jobs, TimescaleDB/PostG
 lake, Grafana, Prometheus metrics, chaos + consistency scripts.
 
 Not built yet (the original brief lists them; they are honest next steps, see
-[docs/roadmap.md](docs/roadmap.md)): Airflow
-orchestration, data lineage, Superset, Debezium CDC, MQTT ingestion, schema registry.
+[docs/roadmap.md](docs/roadmap.md)): data lineage, Superset, Debezium CDC, MQTT ingestion, schema registry.
 
 Deviation from the brief: MinIO's community images can no longer be pulled (Docker Hub and Quay both
 denied access), so the S3-compatible store is SeaweedFS. All components speak plain S3, so swapping

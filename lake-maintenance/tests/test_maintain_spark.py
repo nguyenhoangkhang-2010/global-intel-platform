@@ -222,6 +222,24 @@ def test_compare_flags_damage_that_no_writer_could_have_done(cmp_table):
     assert (v["corrupted"], v["lost"], v["invented"], v["duplicate_keys"]) == (1, 1, 1, 1), v
 
 
+def test_counts_by_domain_pins_a_snapshot_and_cuts_on_ingest_time(cmp_table):
+    spark, s = cmp_table
+    snap, _ = _baseline(spark, "local.db.cmp")
+    assert maintain.counts_by_domain(spark, s, snap) == {"air": 6}
+    assert maintain.counts_by_domain(spark, s, snap, maintain.parse_utc("2001-01-15T10:00:06Z")) == {"air": 6}
+    assert maintain.counts_by_domain(spark, s, snap, maintain.parse_utc("2001-01-15T10:00:05Z")) == {}
+    spark.sql("INSERT INTO local.db.cmp VALUES " + _row("late", 1))          # a commit after the snapshot
+    assert maintain.counts_by_domain(spark, s, snap) == {"air": 6}           # the pinned snapshot does not move
+
+
+def test_an_observation_stored_twice_counts_once(cmp_table):
+    spark, s = cmp_table
+    spark.sql("INSERT INTO local.db.cmp VALUES " + _row("k0", 99).replace("2001-01-15 10:00:00", "2001-01-16 10:00:00"))
+    assert count(spark, "SELECT count(*) FROM local.db.cmp") == 7            # two rows for k0 ...
+    snap, _ = _baseline(spark, "local.db.cmp")
+    assert maintain.counts_by_domain(spark, s, snap) == {"air": 6}           # ... one observation
+
+
 def test_current_snapshot_reads_the_catalog_metadata():
     meta = {"metadata": {"current-snapshot-id": 2, "snapshots": [
         {"snapshot-id": 1, "timestamp-ms": 1_000}, {"snapshot-id": 2, "timestamp-ms": 1_765_000_000_000}]}}
