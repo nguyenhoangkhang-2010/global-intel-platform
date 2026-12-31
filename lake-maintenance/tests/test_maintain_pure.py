@@ -92,6 +92,12 @@ def test_orphan_cutoff_refuses_ages_that_would_hit_in_flight_files(hours):
         maintain.orphan_cutoff(NOW, hours)
 
 
+@pytest.mark.parametrize("text", ["2026-12-18T10:00:00Z", "2026-12-18T10:00:00+00:00", "2026-12-18T10:00:00",
+                                  "2026-12-18T17:00:00+07:00"])
+def test_parse_utc_gives_the_same_instant_with_or_without_an_offset(text):
+    assert maintain.parse_utc(text) == datetime(2026, 12, 18, 10, 0, tzinfo=timezone.utc)
+
+
 def test_sql_literals():
     assert maintain.sql_literal("it's") == "'it\\'s'"
     assert maintain.sql_literal(True) == "true" and maintain.sql_literal(False) == "false"

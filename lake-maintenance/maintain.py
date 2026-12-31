@@ -386,6 +386,24 @@ def current_snapshot(meta: dict) -> tuple[int, datetime]:
     return snap["snapshot-id"], datetime.fromtimestamp(snap["timestamp-ms"] / 1000, timezone.utc)
 
 
+def parse_utc(text: str) -> datetime:
+    """An ISO-8601 time as an aware UTC datetime; a time without an offset is taken as UTC."""
+    when = datetime.fromisoformat(text.strip().replace("Z", "+00:00"))
+    return when.replace(tzinfo=timezone.utc) if when.tzinfo is None else when.astimezone(timezone.utc)
+
+
+def counts_by_domain(spark, s: Settings, snapshot_id: int, before: datetime | None = None) -> dict[str, int]:
+    """Distinct observations (obs_id) per domain at one snapshot. With `before`, only rows ingested before
+    it: both stores are filled by streaming jobs, so a count that includes the last minutes compares two
+    moving targets. Distinct, because the serving table's key is (obs_id, event_time) and the lake's is
+    (obs_id, domain, event_month): a source that changes an observation's event_time leaves two rows in
+    one store and one in the other, so raw row counts differ for good."""
+    where = f"WHERE ingest_time < {sql_literal(before)} " if before else ""
+    rows = spark.sql(f"SELECT domain, count(DISTINCT obs_id) AS n FROM {s.catalog}.{s.table} VERSION AS OF {int(snapshot_id)} "
+                     f"{where}GROUP BY domain").collect()
+    return {r["domain"]: int(r["n"]) for r in rows}
+
+
 def compare_snapshots(spark, s: Settings, snapshot_id: int, snapshot_time: datetime, before_month: str,
                       margin_minutes: float = 10.0) -> dict:
     """Is the table now what it was at `snapshot_id`, apart from changes the live writers made since?
@@ -481,6 +499,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("report", help="table health from the catalog and S3 (no Spark)")
+    cn = sub.add_parser("count", help="distinct obs_id per domain at the current snapshot, as one RESULT json line")
+    cn.add_argument("--before", help="ISO-8601 time (UTC if no offset): count only rows ingested before it")
     cp = sub.add_parser("compare", help="is the table what it was at a snapshot, apart from live writers' changes?")
     cp.add_argument("--snapshot-id", type=int, required=True)
     cp.add_argument("--before-month", default=None, help="compare months before this (default: the current month)")
@@ -515,6 +535,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.cmd == "run":
             return run_all(spark, s, args.dry_run, args.verify, args.where)
+        if args.cmd == "count":
+            snapshot_id, committed = current_snapshot(fetch_table_metadata(s))
+            before = parse_utc(args.before) if args.before else None
+            domains = counts_by_domain(spark, s, snapshot_id, before)
+            print("RESULT " + json.dumps({"snapshot_id": snapshot_id, "snapshot_committed_at": committed.isoformat(),
+                                          "before": before.isoformat() if before else None, "domains": domains,
+                                          "total": sum(domains.values())}))
+            return 0
         if args.cmd == "compare":
             meta = fetch_table_metadata(s)["metadata"]
             snap = next(x for x in meta["snapshots"] if x["snapshot-id"] == args.snapshot_id)

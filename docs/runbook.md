@@ -152,7 +152,7 @@ docker compose stop dbt-refresh              # freeze the marts, e.g. while edit
 
 It runs `dbt run`, not `dbt build`: with `build`, one failing data test skips the marts downstream
 of it and they would go stale without anyone noticing. Tests stay deliberate (`dbt build`, CI).
-Airflow can take over scheduling later.
+With [Airflow](#orchestration-with-airflow) the `dbt_refresh` DAG does this instead of the loop.
 
 | Model | What it is |
 |---|---|
@@ -368,6 +368,15 @@ docker compose up -d --force-recreate flink-submit
 Remove-Item Env:GROUP_SUFFIX, Env:STARTUP_MODE
 ```
 
+**`GROUP_SUFFIX` and `STARTUP_MODE` apply to every job `flink-submit` submits,** not only the one being
+rebuilt. It skips jobs that are running, so rebuilding one job is safe. But after Flink itself restarts
+(all four jobs missing) the same variables, still set in the shell, start all four from a new group at
+the earliest offset: on 2026-12-18 that replayed the raw topics through `gip-normalize` and added about
+5.4 M duplicate messages to `clean.observations` (8.4 M to 13.85 M; estimated from the old serving
+group's lag) before it was noticed. The sinks upsert, so no data was wrong, but the log keeps the
+duplicates for good. Clear the variables in the same command line you set them in, and after a restart
+check `kafka-consumer-groups --list` for groups you did not mean to create.
+
 To re-run the whole pipeline from raw (for example after fixing a normalization rule), cancel
 `gip-normalize` and `gip-serve`, resubmit with a new `GROUP_SUFFIX` and `earliest-offset`. Sinks are
 idempotent, so previously written rows are overwritten, not duplicated.
@@ -404,6 +413,55 @@ Limits: time travel reaches back only as far as the oldest retained snapshot (7 
 between commits resolves to the latest earlier snapshot, so a quiet period returns the same snapshot
 for different `--as-of` values. Delete a replay topic when done:
 `docker compose exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --delete --topic replay.try1`.
+
+## Orchestration with Airflow
+
+Airflow schedules what two timer loops did (the dbt refresh and the lake maintenance) and adds the
+backfill and a consistency check. It is opt-in: a second compose file adds it and idles the loops.
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.airflow.yml up -d
+```
+
+UI: <http://localhost:8090>, no login (bound to localhost; development only). About 1.1 GB of RAM
+for Airflow plus a small PostgreSQL of its own for its bookkeeping.
+
+| DAG | When | What it runs, and where |
+|---|---|---|
+| `dbt_refresh` | every 5 minutes | `dbt run` in the `dbt-refresh` container (replaces its loop) |
+| `lake_maintenance` | hourly | `run`, then `report`, in the `lake-maintenance` container (replaces its loop); parameter `verify` adds the before/after fingerprint |
+| `consistency_check` | hourly at :30 | distinct `obs_id` per domain in PostgreSQL and in the lake (one pinned snapshot), for rows ingested more than 15 minutes ago; fails with the domains that differ |
+| `backfill` | by hand | `ingest backfill` in the `ingest` container; sources, dates (required) and cities are parameters |
+
+```powershell
+# a backfill from the command line (the UI's Trigger form takes the same fields)
+docker compose exec airflow airflow dags trigger backfill --conf '{"sources": "weather,air", "start": "2024-05-27", "end": "2024-07-26", "cities": 30}'
+docker compose exec airflow airflow dags list-runs consistency_check     # recent runs and their state
+curl http://localhost:8088/received                                      # what the alert sink was told
+```
+
+Go back to the loops:
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.airflow.yml stop airflow airflow-db
+docker compose up -d --force-recreate dbt-refresh lake-maintenance
+```
+
+How it works, and what to know:
+- **Tasks run with `docker exec` inside the existing services** (`airflow/include/gip_exec.py`), through
+  the Docker socket, because those containers already have the right image, mounts and credentials.
+  The socket is root on the host: fine for a development machine, not for a shared one.
+- **Cancelling a task does not stop its process.** A client of `docker exec` that goes away leaves the
+  command running in the container, so every command runs under `timeout` inside it and ends there at
+  its limit (dbt 200 s, maintenance 40 min, backfill 6 h). To stop one now:
+  `docker compose exec <service> pkill -f <command>`.
+- **Spark runs queue.** Maintenance and the lake count are each a 2 GB JVM and the container has 3 GB,
+  so they wait for each other on a file lock instead of overlapping.
+- **A failed task is reported to the alert sink** as `airflow_<dag>_failed` (`ALERT_SINK_URL`), in the
+  same shape as a Grafana alert, so replacing the sink with a real receiver covers both.
+- **`catchup` is off,** but on first start Airflow still runs the most recent missed interval once.
+- Never run the loops and the DAGs together: two `dbt run` on the same tables race.
+- Not production: one container (`standalone`), the LocalExecutor, no login, a fixed JWT secret.
 
 ## Scale-out benchmark
 
@@ -518,6 +576,8 @@ FROM observations WHERE processed_at > now() - interval '30 minutes';
 | `docker compose` says the daemon is not running, or every container shows `Exited (137/143)` together | Docker Desktop's engine restarted (it did several times while this was built, with other projects on the same engine) | start Docker Desktop, then `docker compose up -d`. Volumes persist, `flink-submit` resubmits the jobs and they continue from the committed Kafka offsets (sinks are idempotent). Whatever sources published while it was down is missed unless they keep history (see "Backfill after downtime" in the roadmap) |
 | A replay stops with `counted N rows but read M` | the lake returned a different number of rows for one pinned snapshot than it counted for the same query (seen 5 times on 2026-12-12 around a Docker restart, extra rows that equality deletes should have hidden; 18 later repeats were clean) | delete the replay topic and run it again; if it repeats, run `lake-maintenance report` and `run --verify` and open an issue with the snapshot id. `--no-count-check` skips the check |
 | Catalog answers 404 `NotFoundException: Location does not exist: s3://lakehouse/warehouse/.../NNNNN-....metadata.json`, maintenance fails every hour, no `gip-lake` job | the catalog's current metadata file is gone from S3 (lost in a hard Docker stop; see [results.md](results.md#hard-stop-of-the-docker-engine-found-2026-12-16)) | `DELETE /v1/namespaces/gip/tables/observations?purgeRequested=false` on the REST catalog, remove the warehouse prefix, rebuild from Kafka as in "Replay / rebuild a sink from Kafka" |
-| After a lake rebuild `verify-consistency` shows PostgreSQL ahead by a few hundred rows, all from one poll | Kafka lost the last seconds of its log in a hard stop; PostgreSQL had already read them | fetch the source again for that window (`ingest backfill --sources ... --start ... --end ...`); it is idempotent |
+| After a lake rebuild `verify-consistency` shows PostgreSQL ahead by a few hundred rows, all from one poll | Kafka lost the last seconds of its log in a hard stop; PostgreSQL had already read them | fetch the source again for that window (`ingest backfill --sources ... --start ... --end ...`, idempotent). A source that only publishes its latest state (GDACS, EONET) cannot be fetched again: republish the rows from PostgreSQL to `clean.observations` (key `station_id`, the same JSON; the sinks upsert) |
+| After a restart `gip-serve` and `gip-normalize` show millions of lag, `clean.observations` keeps growing, PostgreSQL trails the lake | `GROUP_SUFFIX` / `STARTUP_MODE` were still set: with every job missing, all four started from a new group at the earliest offset | cancel `gip-normalize`, `gip-serve`, `gip-alerts`; delete the new groups (`kafka-consumer-groups.sh --delete --group ...`); clear the variables; resubmit. See "Replay / rebuild a sink from Kafka" |
+| `verify-consistency.ps1` prints `DUPLICATES in hazard` and a row-count MISMATCH for hazard (PostgreSQL ahead by a few hundred) | PostgreSQL's key is `(obs_id, event_time)`, the lake's `(obs_id, domain, event_month)`: a source that moves an observation's `event_time` leaves two rows in one store and one in the other | not a loss. Compare distinct `obs_id`, which is what the `consistency_check` DAG does; a difference that stays after that is real |
 | `s3-init` fails on second `up` | `create-bucket` is not idempotent | script checks `head-bucket` first |
 | Port already allocated | another project owns 3000/9090 | Grafana is on 3001, Prometheus on 9095 |

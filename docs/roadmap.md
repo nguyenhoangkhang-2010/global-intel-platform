@@ -12,7 +12,11 @@ runs in `docker-compose.yml` today.
 | Streaming: Spark Streaming | skipped | one engine chosen on purpose; Flink gives event time + exactly-once state |
 | Storage: S3 + Iceberg | **done** | Iceberg v2 upsert tables via REST catalog (SeaweedFS instead of MinIO, see README) |
 | Database: Postgres, PostGIS, TimescaleDB | **done** | hypertable, GiST on geography, continuous aggregate |
-| Orchestration: Airflow | not built | DAGs for: backfill windows, dbt runs, consistency check, and the lake maintenance that today runs as an hourly loop in docker compose. Until then a 5-minute `dbt-refresh` loop keeps the marts current |
+| Orchestration: Airflow | **done, partly** | four DAGs in `airflow/dags` (`dbt_refresh`, `lake_maintenance`, `consistency_check`, `backfill`) run by `docker-compose.airflow.yml` in place of the two timer loops; failures go to the alert sink ([runbook](runbook.md#orchestration-with-airflow)) |
+| Airflow: production shape | not built | `standalone` with the LocalExecutor, no login, a fixed JWT secret and the Docker socket mounted: development only. Next: separate scheduler and API server, real authentication, a worker that does not need the socket (DockerOperator or Kubernetes), cancelling a task that really stops its process |
+| Airflow: more DAGs | not built | a pipeline-health DAG (the four Flink jobs RUNNING, consumer lag, rows arriving) to alert on a dead job: none fired while `gip-lake` was missing for four days; scheduled `dbt test`; a Flink resubmit DAG that uses the right consumer groups |
+| Per-job consumer group suffix | not built | `GROUP_SUFFIX` applies to all four Flink jobs, so after a restart with it still set every job replays the log (it added 5.4 M duplicate messages to `clean.observations` on 2026-12-18). Needs one variable per job, and the lake's rebuilt group (`gip-lake-v2-rebuild-20261216`) written down where a restart finds it |
+| `verify-consistency.ps1` counts rows | not built | it reports a MISMATCH for `hazard` (PostgreSQL keys on `(obs_id, event_time)`, the lake on `(obs_id, domain, event_month)`); the Airflow check compares distinct `obs_id` and the script should too |
 | Transformation: dbt | **done** | `mart_flood_risk` (+ hourly history), `mart_city_exposure`, `dim_station`; 14 models, 33 data tests, 9 unit tests; PostGIS joins across gauges, warnings, rainfall, roads, quakes, disasters and wildfires |
 | Governance: data quality | **partly** | in-stream rules + `dq_rejects`, plus dbt tests and source freshness on the marts; no tests on the raw observations beyond key checks |
 | Weather gap-fill | not built | the Open-Meteo archive lags 6 days and live data only exists while the connector runs, so rainfall is missing for 2026-11-22..27; fix by backfilling recent days from the forecast API (`past_days`). Until then the rain part of the flood index is silent for recent data |
@@ -46,10 +50,9 @@ runs in `docker-compose.yml` today.
 | Inconsistent Iceberg reads | open | five reads of one pinned snapshot returned extra rows on 2026-12-12 (18 later repeats were clean); `replay` now detects it, the cause (Iceberg 1.9.2 equality-delete read, or the S3 store under load) is not known |
 | Cost of processing | **done, partly** | `scripts/cost_model.py`: about 411 CPU-s and 462 B (serving DB) per million observations; a $271/month compute floor of five small instances up to 1,000 obs/s, $0.125 per million there ([results](results.md#cost-of-processing)) |
 | Cost model: confidence | open | one bulk window; serving-db marginal CPU is 43-75 CPU-s per million depending on whether a dbt refresh fell inside it. Repeat with the dbt loop paused, split the four Flink jobs (a TaskManager each, or Flink's per-operator busy time), verify the EBS and S3 storage prices, price managed services (MSK, RDS) |
-| Kafka durability | not built | one broker, no replica, no fsync: a hard Docker stop lost the last ~70 s of `clean.observations` (366 rows that PostgreSQL had already read). Options: replication, `log.flush.interval.messages`, or accept and document; ties to Multi-broker HA |
+| Kafka durability | not built | one broker, no replica, no fsync: hard Docker stops lost the end of `clean.observations` (about 70 s on 2026-12-14, about six minutes on 2026-12-11) that PostgreSQL had already read. Options: replication, `log.flush.interval.messages`, or accept and document; ties to Multi-broker HA |
 | Object-store durability | not built | the same stop lost the newest Iceberg metadata file in SeaweedFS and the lake silently stopped for four days. Options: a startup check that the catalog's current metadata file exists, a longer `stop_grace_period` for `s3` and `iceberg-rest` |
 | Alert on a dead lake job | not built | no alert fired while `gip-lake` was missing and maintenance failed hourly; alert on a missing RUNNING job and on consecutive maintenance failures |
-| Gap left by the Kafka loss | open | 366 UK EA readings from 2026-12-14 17:28:59 are in PostgreSQL, not in the lake; fetching them again takes about an hour (`ingest backfill --sources river_level --start 2026-12-13 --end 2026-12-14`) |
 | Multi-broker HA | not built | single broker, single TaskManager, no JobManager HA |
 
 ## Data sources
@@ -69,6 +72,6 @@ runs in `docker-compose.yml` today.
 
 1. Replay-from-Iceberg, lake maintenance and the dbt marts are done.
 2. Done: the cost model and the scale-out benchmark.
-3. Airflow orchestration around the maintenance and dbt loops.
+3. Done: Airflow around the maintenance and dbt loops.
 4. Lineage (OpenLineage) and Superset.
 5. MQTT and Debezium if the narrative needs them.

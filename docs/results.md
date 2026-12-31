@@ -58,6 +58,12 @@ being processed (3.36 M rows already stored).
 | State recovery | all jobs restored from the last S3 checkpoint (`restored=1`, lake `restored=2`) |
 | Data loss / duplication afterwards | none: Postgres and Iceberg identical, no duplicate keys |
 
+An earlier, uncontrolled run (nothing restarted the TaskManager for 5 minutes) ended the same way:
+once restarted, the jobs caught up from the committed offsets and the two sinks matched exactly.
+
+Limits of this experiment: one TaskManager (no partial failure), one broker, no JobManager HA, no
+network partition. It proves checkpoint/offset recovery and sink idempotency, not high availability.
+
 ### Hard stop of the Docker engine (found 2026-12-16)
 
 The experiment above kills one TaskManager. The engine itself stopped uncleanly several times
@@ -68,18 +74,13 @@ It cost two things:
 | What was lost | What it looked like | Fix |
 |---|---|---|
 | The newest Iceberg metadata file in S3 | the catalog pointed to `01326-....metadata.json` but S3 ended at `01325` (2026-12-12 19:20). The table returned 404, `gip-lake` could not be submitted and the hourly maintenance failed every cycle: **the lake had been dead for four days and nothing alerted** | dropped the table from the catalog (REST `DELETE`, no purge), removed the warehouse prefix (7,302 objects, 323 MB), resubmitted `gip-lake` with a new consumer group from the earliest offset. It read the whole log and caught up in under two minutes |
-| The last ~70 s of the Kafka log | one UK EA poll (2026-12-14 17:28:59 UTC, 125 stations, 366 rows) is in PostgreSQL but not in Kafka: the last message of every partition is 17:27:40-17:27:50. One broker, no replica, no fsync; the serving job had read them from the page cache before the stop | the lake rebuilt from Kafka lacks them, so `verify-consistency` shows flood 366 behind; fetch the same readings again (`ingest backfill --sources river_level --start 2026-12-13 --end 2026-12-14`, idempotent) |
+| The end of the Kafka log, twice | on 2026-12-14 one UK EA poll (17:28:59 UTC, 125 stations, 366 rows) is in PostgreSQL but not in Kafka: the last message of every partition is 17:27:40-17:27:50, about 70 s earlier. On 2026-12-11 the last message of partition 0 is 19:32:47 although PostgreSQL has rows processed until 19:38:46 (about six minutes), among them one GDACS cyclone update (two rows). One broker, no replica, no fsync; the serving job had read them from the page cache before each stop | a lake rebuilt from Kafka cannot have them. The EA gap had closed by the next check (probably because the accidental replay of the raw topics through `gip-normalize` regenerated them; not verified). The two GDACS rows, which no source can serve again (GDACS publishes only its latest state), were republished from PostgreSQL as two messages in the format and with the key of `clean.observations` |
 
 After the rebuild `air_quality` (2,854,950), `weather` (2,852,850) and `traffic` (2,078) matched
-PostgreSQL exactly, including the 446 k rows backfilled while the lake job was down. The causes are
-inferred from timing and from what was missing, not observed. Roadmap: Kafka and object-store
-durability, and an alert on a dead lake job.
-
-An earlier, uncontrolled run (nothing restarted the TaskManager for 5 minutes) ended the same way:
-once restarted, the jobs caught up from the committed offsets and the two sinks matched exactly.
-
-Limits of this experiment: one TaskManager (no partial failure), one broker, no JobManager HA, no
-network partition. It proves checkpoint/offset recovery and sink idempotency, not high availability.
+PostgreSQL exactly, including the 446 k rows backfilled while the lake job was down. After the two
+GDACS rows were republished, the Airflow `consistency_check` (distinct `obs_id` per domain) agreed on
+7,679,348 observations in all five domains. The causes are inferred from timing and from what was
+missing, not observed. Roadmap: Kafka and object-store durability, and an alert on a dead lake job.
 
 ## Consistency
 
