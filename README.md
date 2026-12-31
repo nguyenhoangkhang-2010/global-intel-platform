@@ -56,6 +56,28 @@ Load a year of **real history** for 30 cities (≈ 5 M observations, ~2 minutes)
 docker compose run --rm ingest backfill --sources weather,air,flood,quake --days 365 --cities 30
 ```
 
+## Demo: one river reading, end to end
+
+```powershell
+python scripts/demo.py --up --pause    # start the stack if needed, stop between the steps
+```
+
+The script takes one recent reading from a real river gauge and follows it through the platform,
+then shows what the platform concludes from it (about a minute, Python 3.10+, standard library only):
+
+1. the four streaming jobs are running, and what arrived from each source;
+2. the reading as the source sent it, normalized on `clean.observations`, and stored in PostGIS;
+3. rejected records with their reasons (`--redeliver` sends the reading again: the row count stays);
+4. flood risk per gauge from the dbt mart, and the alerts raised in the last 7 days;
+5. the same reading replayed from the Iceberg lake and checked against what was sent;
+6. where to look in Grafana and the Flink UI.
+
+It invents no data, deletes the scratch topic it replays into, and exits non-zero if a step does not
+find what it should, so it doubles as a smoke test. `--up` uses the base compose file and leaves a
+stack whose jobs are already running as it is.
+
+## Checks
+
 Everything the demo claims can be re-run:
 
 ```powershell
@@ -296,8 +318,8 @@ lake-maintenance/  Spark + Iceberg image: compaction, snapshot expiry, orphan re
                    replay from the lake with time travel, tests
 observability/     Prometheus scrape config
 scripts/           topic creation, chaos experiment, consistency check, lake queries,
-                   scale-out benchmark (bench_scaleout.py), cost model (cost_model.py),
-                   their tests in scripts/tests
+                   end-to-end demo (demo.py), scale-out benchmark (bench_scaleout.py), cost model
+                   (cost_model.py), their tests in scripts/tests
 docs/              runbook, measured results, roadmap; benchmarks/ and cost/ hold every run as JSON
 .gitattributes     keeps shell scripts LF so they run inside Linux containers
 ```
@@ -311,7 +333,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request:
 
 | Job | Checks |
 |---|---|
-| Static checks | `docker compose config`, shellcheck, SQL template placeholders (`scripts/check-sql-templates.sh`), dashboard JSON, generated dashboards up to date (`scripts/build_dashboards.py --check`), YAML, the scale-out runner's and the cost model's tests (`scripts/tests`), the Airflow override, the DAGs' logic tests |
+| Static checks | `docker compose config`, shellcheck, SQL template placeholders (`scripts/check-sql-templates.sh`), dashboard JSON, generated dashboards up to date (`scripts/build_dashboards.py --check`), YAML, the demo's, the scale-out runner's and the cost model's tests (`scripts/tests`), the Airflow override, the DAGs' logic tests |
 | Ingestion unit tests | `pytest` over the connectors' parsing logic (no network, no Kafka) |
 | Lake maintenance | builds the `lake-maintenance` image and runs its 71 tests inside it: planning logic, plus compaction, snapshot expiry, orphan removal, the damage check and replay (time travel, windows, filters, one pinned snapshot) on a throwaway Iceberg table |
 | Airflow DAGs | loads the four DAGs in the Airflow image the stack runs (version read from `docker-compose.airflow.yml`) and checks their schedules, parameters and failure callback |

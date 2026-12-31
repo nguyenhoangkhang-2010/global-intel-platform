@@ -31,7 +31,7 @@ jobs:
       - name: Every SQL template placeholder has a substitution
         run: bash scripts/check-sql-templates.sh
 
-      - name: Scale-out benchmark runner and cost model (arithmetic and checks)
+      - name: Demo script, scale-out benchmark runner and cost model (logic, arithmetic and checks)
         run: |
           pip install --quiet pytest
           python -m pytest -q -p no:cacheprovider scripts/tests
