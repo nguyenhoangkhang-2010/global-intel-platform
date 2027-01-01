@@ -1,0 +1,20 @@
+# UK Environment Agency river-level gauges to ingest.
+#
+#   scope: london  -> only the rivers listed below (about 125 gauges, ~12 k readings/day)
+#   scope: all     -> every English gauge (~4,100 measures, ~400 k readings/day)
+#
+# Override per run with the GIP_UKEA_SCOPE environment variable (london | all).
+scope: london
+
+# Names must match the API's riverName exactly. Unknown names simply yield no gauges.
+rivers:
+  - River Thames
+  - River Lee
+  - River Wandle
+  - River Brent
+  - River Roding
+  - River Colne
+  - River Mole
+  - River Crane
+  - River Darent
+  - River Ravensbourne

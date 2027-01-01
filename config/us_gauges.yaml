@@ -1,0 +1,22 @@
+# USGS stream gauges (National Water Information System, no API key).
+# Major flood-prone rivers across the US. Every site below returned data when it was added;
+# Vicksburg reports discharge only (no gage height).
+sites:
+  - { id: "01646500", name: "Potomac River near Washington DC" }
+  - { id: "01358000", name: "Hudson River at Green Island NY" }
+  - { id: "01463500", name: "Delaware River at Trenton NJ" }
+  - { id: "01570500", name: "Susquehanna River at Harrisburg PA" }
+  - { id: "02323500", name: "Suwannee River near Wilcox FL" }
+  - { id: "02486000", name: "Pearl River at Jackson MS" }
+  - { id: "03294500", name: "Ohio River at Louisville KY" }
+  - { id: "05420500", name: "Mississippi River at Clinton IA" }
+  - { id: "06934500", name: "Missouri River at Hermann MO" }
+  - { id: "07010000", name: "Mississippi River at St. Louis MO" }
+  - { id: "07289000", name: "Mississippi River at Vicksburg MS" }
+  - { id: "07374000", name: "Mississippi River at Baton Rouge LA" }
+  - { id: "08066500", name: "Trinity River at Romayor TX" }
+  - { id: "08074000", name: "Buffalo Bayou at Houston TX" }
+  - { id: "08114000", name: "Brazos River at Richmond TX" }
+  - { id: "09380000", name: "Colorado River at Lees Ferry AZ" }
+  - { id: "11447650", name: "Sacramento River at Freeport CA" }
+  - { id: "14105700", name: "Columbia River at The Dalles OR" }

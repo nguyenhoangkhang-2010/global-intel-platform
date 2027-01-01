@@ -1,0 +1,13 @@
+# NOAA CO-OPS tide gauges (no API key). Coastal flood exposure: Atlantic, Gulf and Pacific coasts.
+# Every station below returned water level against the MLLW datum when it was added.
+stations:
+  - { id: "8518750", name: "The Battery, New York" }
+  - { id: "8723214", name: "Virginia Key, Miami" }
+  - { id: "8771450", name: "Galveston Pier 21, TX" }
+  - { id: "8761724", name: "Grand Isle, LA" }
+  - { id: "9414290", name: "San Francisco, CA" }
+  - { id: "8638610", name: "Sewells Point, VA" }
+  - { id: "8443970", name: "Boston, MA" }
+  - { id: "8574680", name: "Baltimore, MD" }
+  - { id: "9447130", name: "Seattle, WA" }
+  - { id: "8665530", name: "Charleston, SC" }

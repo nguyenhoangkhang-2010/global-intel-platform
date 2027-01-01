@@ -1,0 +1,143 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-checks:
+    name: Static checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: docker-compose.yml is valid
+        run: docker compose config -q
+
+      - name: The Airflow override is valid on top of it
+        run: docker compose -f docker-compose.yml -f docker-compose.airflow.yml config -q
+
+      - name: Shell scripts pass shellcheck
+        run: shellcheck -x scripts/*.sh flink/submit.sh lake-maintenance/entrypoint.sh
+
+      - name: Every SQL template placeholder has a substitution
+        run: bash scripts/check-sql-templates.sh
+
+      - name: Demo script, scale-out benchmark runner and cost model (logic, arithmetic and checks)
+        run: |
+          pip install --quiet pytest
+          python -m pytest -q -p no:cacheprovider scripts/tests
+
+      - name: Airflow DAG logic and the docker exec wrapper (no Airflow needed)
+        run: python -m pytest -q -p no:cacheprovider airflow/tests/test_gip_logic.py airflow/tests/test_gip_exec.py
+
+      - name: Grafana dashboards are valid JSON
+        run: |
+          for f in grafana/dashboards/*.json; do
+            jq empty "$f" && echo "ok   $f"
+          done
+
+      - name: Generated dashboards are up to date and well-formed
+        run: python scripts/build_dashboards.py --check
+
+      - name: YAML files parse
+        run: |
+          pip install --quiet pyyaml
+          python - <<'PY'
+          import glob, sys, yaml
+          files = glob.glob("config/*.yaml") + glob.glob("flink/*.yaml") + glob.glob("observability/*.yml") \
+                  + glob.glob("grafana/provisioning/**/*.yml", recursive=True)
+          for f in files:
+              yaml.safe_load(open(f, encoding="utf-8"))
+              print("ok  ", f)
+          sys.exit(0 if files else "no YAML files found")
+          PY
+
+  ingestion-tests:
+    name: Ingestion unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ingestion/requirements-dev.txt
+      - run: pip install -r ingestion/requirements-dev.txt
+      - run: python -m pytest -q
+        working-directory: ingestion
+
+  lake-maintenance-tests:
+    name: Lake maintenance (Spark + Iceberg)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Builds the image the maintenance service runs and tests it inside: unit tests of the planning
+      # logic plus compaction, snapshot expiry and orphan removal on a real throwaway Iceberg table.
+      - run: docker compose build lake-maintenance
+      - run: docker compose run --rm --no-deps lake-maintenance test
+
+  airflow-dags:
+    name: Airflow DAGs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The DAGs are loaded by the Airflow version the stack runs: the image tag is read from the
+      # override file, so there is one place to change it.
+      - name: DAG files import and are scheduled as intended
+        run: |
+          image=$(grep -oE 'apache/airflow:[^" ]+' docker-compose.airflow.yml | head -n 1)
+          docker run --rm -v "$PWD/airflow:/opt/gip" -e PYTHONPATH=/opt/gip/include "$image" \
+            bash -c "pip install -q pytest && python -m pytest -q -p no:cacheprovider /opt/gip/tests"
+
+  database-init:
+    name: Database schema (TimescaleDB + PostGIS)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: timescale/timescaledb-ha:pg16
+        env:
+          POSTGRES_USER: gip
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: gip
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gip -d gip"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      PGHOST: localhost
+      PGUSER: gip
+      PGPASSWORD: ci_password
+      PGDATABASE: gip
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/check-db-init.sh
+
+      # The schema is now in place but empty. `--empty` builds every dbt model with zero rows, so
+      # each model's SQL (including the PostGIS functions) is compiled and executed for real, and
+      # the unit tests of the scoring rules run. Tests tagged needs_data assert things about real
+      # content and are skipped here.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: dbt/requirements.txt
+      - run: pip install -r dbt/requirements.txt
+      - name: dbt build on the empty schema
+        working-directory: dbt
+        env:
+          DBT_PROFILES_DIR: .
+          DBT_TARGET_PATH: ${{ runner.temp }}/dbt-target
+          DBT_LOG_PATH: ${{ runner.temp }}/dbt-logs
+        run: dbt build --empty --exclude tag:needs_data

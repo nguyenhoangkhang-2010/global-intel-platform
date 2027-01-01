@@ -1,0 +1,933 @@
+{
+  "uid": "gip-infrastructure",
+  "title": "GIP - Urban infrastructure and exposure",
+  "tags": [
+    "gip",
+    "infrastructure",
+    "use-case"
+  ],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "editable": true,
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "templating": {
+    "list": []
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "title": "GIP dashboards",
+      "tags": [
+        "gip"
+      ],
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": true,
+      "icon": "external link"
+    }
+  ],
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Cities exposed to 2+ hazard kinds",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM analytics.mart_city_exposure WHERE hazard_kinds_present >= 2"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 1,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "description": "Hazard kinds: unhealthy air, earthquake M5+, GDACS Orange/Red, wildfire, flood warning, road disruption."
+    },
+    {
+      "type": "stat",
+      "title": "Cities with unhealthy air",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM analytics.mart_city_exposure WHERE aqi >= 151"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 2,
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Road disruptions near London",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT coalesce(max(road_disruptions_nearby), 0) FROM analytics.mart_city_exposure WHERE city = 'london'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 3,
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "description": "TfL disruptions within 5 km of the London grid point."
+    },
+    {
+      "type": "stat",
+      "title": "Gauges at watch or above",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM analytics.mart_flood_risk WHERE risk_level IN ('watch', 'elevated', 'high')"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 4,
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Stations monitored",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM analytics.dim_station"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 5,
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "description": "River and tide gauges, city grid cells and flood warning areas that reported in the last 3 days."
+    },
+    {
+      "type": "stat",
+      "title": "Sources live",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM (SELECT source FROM observations WHERE event_time > now() - interval '14 days' GROUP BY source HAVING now() - max(ingest_time) < interval '3 hours') s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 7
+              },
+              {
+                "color": "green",
+                "value": 8
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 6,
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "description": "Sources whose last record was stored under 3 hours ago, out of 8."
+    },
+    {
+      "type": "geomap",
+      "title": "Cities by number of hazard kinds nearby",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT city, lat, lon, hazard_kinds_present AS kinds FROM analytics.mart_city_exposure"
+        },
+        {
+          "refId": "B",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT station_id, lat, lon FROM (SELECT DISTINCT ON (station_id) station_id, lat, lon, value, event_time FROM observations WHERE metric = 'disaster_alert_level' AND event_time > now() - interval '7 days' ORDER BY station_id, event_time DESC) l WHERE value >= 2"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "kinds"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 1
+                    },
+                    {
+                      "color": "orange",
+                      "value": 2
+                    },
+                    {
+                      "color": "red",
+                      "value": 3
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "view": {
+          "id": "coords",
+          "lat": 25,
+          "lon": 20,
+          "zoom": 1.4
+        },
+        "basemap": {
+          "type": "osm-standard",
+          "name": "Basemap"
+        },
+        "layers": [
+          {
+            "type": "markers",
+            "name": "Hazard kinds present",
+            "tooltip": true,
+            "filterData": {
+              "id": "byRefId",
+              "options": "A"
+            },
+            "location": {
+              "mode": "coords",
+              "latitude": "lat",
+              "longitude": "lon"
+            },
+            "config": {
+              "showLegend": true,
+              "style": {
+                "size": {
+                  "fixed": 11
+                },
+                "color": {
+                  "fixed": "dark-green",
+                  "field": "kinds"
+                },
+                "opacity": 0.8
+              }
+            }
+          },
+          {
+            "type": "markers",
+            "name": "GDACS Orange/Red events",
+            "tooltip": true,
+            "filterData": {
+              "id": "byRefId",
+              "options": "B"
+            },
+            "location": {
+              "mode": "coords",
+              "latitude": "lat",
+              "longitude": "lon"
+            },
+            "config": {
+              "showLegend": true,
+              "style": {
+                "size": {
+                  "fixed": 7
+                },
+                "color": {
+                  "fixed": "purple"
+                },
+                "opacity": 0.8
+              }
+            }
+          }
+        ],
+        "controls": {
+          "showZoom": true,
+          "mouseWheelZoom": true,
+          "showAttribution": true
+        },
+        "tooltip": {
+          "mode": "details"
+        }
+      },
+      "id": 7,
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 10,
+        "h": 12
+      },
+      "description": "Counts hazards near a city by distance. It does not say the city is harmed."
+    },
+    {
+      "type": "table",
+      "title": "Exposure per city",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT city, round(aqi) AS aqi, quakes_nearby AS quakes, max_quake_magnitude AS max_mag, disaster_alerts_nearby AS gdacs, wildfires_nearby AS fires, flood_warnings_nearby AS flood_warn, road_disruptions_nearby AS roads, hazard_kinds_present AS kinds FROM analytics.mart_city_exposure ORDER BY hazard_kinds_present DESC, aqi DESC NULLS LAST"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "aqi"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 51
+                    },
+                    {
+                      "color": "orange",
+                      "value": 101
+                    },
+                    {
+                      "color": "red",
+                      "value": 151
+                    },
+                    {
+                      "color": "purple",
+                      "value": 201
+                    },
+                    {
+                      "color": "dark-red",
+                      "value": 301
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "kinds"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 1
+                    },
+                    {
+                      "color": "orange",
+                      "value": 2
+                    },
+                    {
+                      "color": "red",
+                      "value": 3
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      },
+      "id": 8,
+      "gridPos": {
+        "x": 10,
+        "y": 4,
+        "w": 14,
+        "h": 12
+      },
+      "description": "Radii: quakes 300 km, GDACS 500 km, wildfires 100 km, flood warnings 50 km, roads 5 km (dbt vars)."
+    },
+    {
+      "type": "barchart",
+      "title": "Cities with each hazard nearby",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT 'Unhealthy air' AS hazard, count(*) FILTER (WHERE aqi >= 151) AS cities FROM analytics.mart_city_exposure UNION ALL SELECT 'Earthquake M5+', count(*) FILTER (WHERE quakes_nearby > 0) FROM analytics.mart_city_exposure UNION ALL SELECT 'GDACS alert', count(*) FILTER (WHERE disaster_alerts_nearby > 0) FROM analytics.mart_city_exposure UNION ALL SELECT 'Wildfire', count(*) FILTER (WHERE wildfires_nearby > 0) FROM analytics.mart_city_exposure UNION ALL SELECT 'Flood warning', count(*) FILTER (WHERE flood_warnings_nearby > 0) FROM analytics.mart_city_exposure UNION ALL SELECT 'Road disruption', count(*) FILTER (WHERE road_disruptions_nearby > 0) FROM analytics.mart_city_exposure"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "custom": {
+            "fillOpacity": 80
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "xField": "hazard",
+        "legend": {
+          "showLegend": false
+        },
+        "orientation": "horizontal"
+      },
+      "id": 9,
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "barchart",
+      "title": "Stations by kind",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT kind, count(*) AS stations FROM analytics.dim_station GROUP BY 1 ORDER BY 2 DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "custom": {
+            "fillOpacity": 80
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "xField": "kind",
+        "legend": {
+          "showLegend": false
+        },
+        "orientation": "horizontal"
+      },
+      "id": 10,
+      "gridPos": {
+        "x": 8,
+        "y": 16,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "barchart",
+      "title": "Flood-risk gauges by level",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT risk_level, count(*) AS gauges FROM analytics.mart_flood_risk GROUP BY 1 ORDER BY min(risk_score)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "custom": {
+            "fillOpacity": 80
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "xField": "risk_level",
+        "legend": {
+          "showLegend": false
+        },
+        "orientation": "horizontal"
+      },
+      "id": 11,
+      "gridPos": {
+        "x": 16,
+        "y": 16,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "table",
+      "title": "Source freshness (all sources)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT k.source, to_char(f.last_ingested, 'MM-DD HH24:MI') AS last_ingested, round(extract(epoch FROM now() - f.last_ingested) / 60) AS minutes_ago, CASE WHEN now() - f.last_ingested < interval '3 hours' THEN 'live' WHEN now() - f.last_ingested < interval '24 hours' THEN 'lagging' ELSE 'stale' END AS status, coalesce(f.records, 0) AS records_14d FROM (VALUES ('eonet'), ('gdacs'), ('noaa'), ('open-meteo'), ('tfl'), ('uk-ea'), ('usgs'), ('usgs-nwis')) k(source) LEFT JOIN (SELECT source, max(ingest_time) AS last_ingested, count(*) AS records FROM observations WHERE event_time > now() - interval '14 days' GROUP BY source) f USING (source) ORDER BY minutes_ago DESC NULLS FIRST"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "status"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "live": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "lagging": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "stale": {
+                        "color": "red",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      },
+      "id": 12,
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 14,
+        "h": 9
+      },
+      "description": "Based on when the connector last stored a record. live < 3 h, lagging < 24 h, stale otherwise."
+    },
+    {
+      "type": "barchart",
+      "title": "Records stored by source, last 24 h",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT source, count(*) AS records FROM observations WHERE event_time > now() - interval '24 hours' GROUP BY 1 ORDER BY 2 DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "custom": {
+            "fillOpacity": 80
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "xField": "source",
+        "legend": {
+          "showLegend": false
+        },
+        "orientation": "horizontal"
+      },
+      "id": 13,
+      "gridPos": {
+        "x": 14,
+        "y": 24,
+        "w": 10,
+        "h": 9
+      }
+    },
+    {
+      "type": "text",
+      "title": "What 'urban infrastructure' means here",
+      "options": {
+        "mode": "markdown",
+        "content": "No open, keyless feed exists for power grids, water networks or buildings, so this platform does not claim to monitor them. What it observes about the urban system is: the **road network** (TfL disruptions, London), the **rivers and tide gauges** that flood it, and the **air** over each city. This dashboard puts those next to every other hazard within reach of each of 30 cities, and shows which data sources are alive, so a zero is not mistaken for 'all clear'.\n\n**Gap in the data.** Nothing was ingested from about 2026-11-28 12:00 UTC to 2026-12-01 04:00 UTC because the stack was not running. Those hours appear as gaps in the charts and as no_data in the hourly flood index. Sources that serve only their latest value cannot be back-filled."
+      },
+      "id": 14,
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 24,
+        "h": 5
+      }
+    }
+  ]
+}

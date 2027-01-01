@@ -6,7 +6,7 @@ rest.address: flink-jobmanager
 rest.bind-address: 0.0.0.0
 
 taskmanager.bind-host: 0.0.0.0
-taskmanager.numberOfTaskSlots: 8
+taskmanager.numberOfTaskSlots: 10
 taskmanager.memory.process.size: 4096m
 
 parallelism.default: 2

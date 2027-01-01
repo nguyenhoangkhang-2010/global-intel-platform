@@ -1,0 +1,1099 @@
+{
+  "uid": "gip-air",
+  "title": "GIP - Air quality",
+  "tags": [
+    "gip",
+    "air",
+    "use-case"
+  ],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "editable": true,
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "city",
+        "label": "City",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "gip-pg"
+        },
+        "query": "SELECT city FROM analytics.mart_city_exposure ORDER BY aqi DESC NULLS LAST",
+        "refresh": 1,
+        "multi": true,
+        "includeAll": false,
+        "sort": 1,
+        "current": {
+          "selected": true,
+          "text": [
+            "delhi",
+            "london",
+            "tokyo"
+          ],
+          "value": [
+            "delhi",
+            "london",
+            "tokyo"
+          ]
+        }
+      }
+    ]
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "title": "GIP dashboards",
+      "tags": [
+        "gip"
+      ],
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": true,
+      "icon": "external link"
+    }
+  ],
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Cities with an AQI",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM analytics.mart_city_exposure WHERE aqi IS NOT NULL"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 1,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "description": "Latest reading under 6 hours old."
+    },
+    {
+      "type": "stat",
+      "title": "Median AQI",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY aqi) FROM analytics.mart_city_exposure"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 51
+              },
+              {
+                "color": "orange",
+                "value": 101
+              },
+              {
+                "color": "red",
+                "value": 151
+              },
+              {
+                "color": "purple",
+                "value": 201
+              },
+              {
+                "color": "dark-red",
+                "value": 301
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 2,
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "description": "US EPA AQI: 0-50 good, 51-100 moderate, 101-150 unhealthy for sensitive groups, 151+ unhealthy."
+    },
+    {
+      "type": "stat",
+      "title": "Cities at AQI 151+",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM analytics.mart_city_exposure WHERE aqi >= 151"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 3,
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "description": "Unhealthy for everyone, by the US EPA scale."
+    },
+    {
+      "type": "stat",
+      "title": "Worst city",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT city || ' (' || round(aqi) || ')' FROM analytics.mart_city_exposure ORDER BY aqi DESC NULLS LAST LIMIT 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        }
+      },
+      "id": 4,
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Cleanest city",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT city || ' (' || round(aqi) || ')' FROM analytics.mart_city_exposure WHERE aqi IS NOT NULL ORDER BY aqi LIMIT 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        }
+      },
+      "id": 5,
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Newest reading (minutes ago)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT round(extract(epoch FROM now() - max(aqi_time)) / 60) FROM analytics.mart_city_exposure"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "m",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 120
+              },
+              {
+                "color": "red",
+                "value": 360
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 6,
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "geomap",
+      "title": "Latest AQI by city",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT city, lat, lon, aqi FROM analytics.mart_city_exposure WHERE aqi IS NOT NULL"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "aqi"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 51
+                    },
+                    {
+                      "color": "orange",
+                      "value": 101
+                    },
+                    {
+                      "color": "red",
+                      "value": 151
+                    },
+                    {
+                      "color": "purple",
+                      "value": 201
+                    },
+                    {
+                      "color": "dark-red",
+                      "value": 301
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "view": {
+          "id": "coords",
+          "lat": 20,
+          "lon": 30,
+          "zoom": 1.7
+        },
+        "basemap": {
+          "type": "osm-standard",
+          "name": "Basemap"
+        },
+        "layers": [
+          {
+            "type": "markers",
+            "name": "AQI",
+            "tooltip": true,
+            "filterData": {
+              "id": "byRefId",
+              "options": "A"
+            },
+            "location": {
+              "mode": "coords",
+              "latitude": "lat",
+              "longitude": "lon"
+            },
+            "config": {
+              "showLegend": true,
+              "style": {
+                "size": {
+                  "fixed": 8,
+                  "field": "aqi",
+                  "min": 6,
+                  "max": 20
+                },
+                "color": {
+                  "fixed": "dark-green",
+                  "field": "aqi"
+                },
+                "opacity": 0.8
+              }
+            }
+          }
+        ],
+        "controls": {
+          "showZoom": true,
+          "mouseWheelZoom": true,
+          "showAttribution": true
+        },
+        "tooltip": {
+          "mode": "details"
+        }
+      },
+      "id": 7,
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 12
+      },
+      "description": "Marker colour follows the US EPA AQI scale."
+    },
+    {
+      "type": "bargauge",
+      "title": "AQI ranking",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT city, aqi FROM analytics.mart_city_exposure WHERE aqi IS NOT NULL ORDER BY aqi DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 51
+              },
+              {
+                "color": "orange",
+                "value": 101
+              },
+              {
+                "color": "red",
+                "value": 151
+              },
+              {
+                "color": "purple",
+                "value": 201
+              },
+              {
+                "color": "dark-red",
+                "value": 301
+              }
+            ]
+          },
+          "max": 350,
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": true
+        }
+      },
+      "id": 8,
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 12
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "AQI, selected cities (hourly mean)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT bucket AS time, station_id AS metric, avg_value AS value FROM obs_hourly WHERE metric = 'aqi_us' AND station_id IN ($city) AND $__timeFilter(bucket) ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "lineWidth": 1,
+            "showPoints": "never",
+            "fillOpacity": 10,
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 51
+              },
+              {
+                "color": "orange",
+                "value": 101
+              },
+              {
+                "color": "red",
+                "value": 151
+              },
+              {
+                "color": "purple",
+                "value": 201
+              },
+              {
+                "color": "dark-red",
+                "value": 301
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "id": 9,
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Cities in unhealthy air, by hour",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT bucket AS time, count(*) FILTER (WHERE avg_value >= 151) AS \"AQI 151+\", count(*) FILTER (WHERE avg_value >= 101 AND avg_value < 151) AS \"AQI 101-150\" FROM obs_hourly WHERE metric = 'aqi_us' AND $__timeFilter(bucket) GROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "lineWidth": 1,
+            "showPoints": "never",
+            "fillOpacity": 70,
+            "drawStyle": "bars",
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "AQI 151+"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "AQI 101-150"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "id": 10,
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "description": "Number of the monitored cities in each band during each hour."
+    },
+    {
+      "type": "timeseries",
+      "title": "PM2.5, selected cities (ug/m3)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT bucket AS time, station_id AS metric, avg_value AS value FROM obs_hourly WHERE metric = 'pm2_5' AND station_id IN ($city) AND $__timeFilter(bucket) ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "lineWidth": 1,
+            "showPoints": "never",
+            "fillOpacity": 10,
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 15
+              }
+            ]
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "id": 11,
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "description": "The red line is the WHO 2021 guideline for the 24-hour mean (15 ug/m3). Hourly values are compared to it only as a rough guide."
+    },
+    {
+      "type": "timeseries",
+      "title": "NO2, selected cities (ug/m3)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT bucket AS time, station_id AS metric, avg_value AS value FROM obs_hourly WHERE metric = 'no2' AND station_id IN ($city) AND $__timeFilter(bucket) ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "lineWidth": 1,
+            "showPoints": "never",
+            "fillOpacity": 10,
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 25
+              }
+            ]
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "id": 12,
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "description": "The red line is the WHO 2021 guideline for the 24-hour mean (25 ug/m3)."
+    },
+    {
+      "type": "table",
+      "title": "Cities now",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT e.city, round(e.aqi) AS aqi, e.aqi_category AS category, round(p.pm2_5::numeric, 1) AS pm2_5, round(p.pm10::numeric, 1) AS pm10, round(p.no2::numeric, 1) AS no2, round(p.o3::numeric, 1) AS o3 FROM analytics.mart_city_exposure e LEFT JOIN (SELECT station_id, max(value) FILTER (WHERE metric = 'pm2_5') AS pm2_5, max(value) FILTER (WHERE metric = 'pm10') AS pm10, max(value) FILTER (WHERE metric = 'no2') AS no2, max(value) FILTER (WHERE metric = 'o3') AS o3 FROM (SELECT DISTINCT ON (station_id, metric) station_id, metric, value FROM observations WHERE metric IN ('pm2_5', 'pm10', 'no2', 'o3') AND event_time > now() - interval '6 hours' ORDER BY station_id, metric, event_time DESC) l GROUP BY station_id) p ON p.station_id = e.city ORDER BY e.aqi DESC NULLS LAST"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "aqi"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 51
+                    },
+                    {
+                      "color": "orange",
+                      "value": 101
+                    },
+                    {
+                      "color": "red",
+                      "value": 151
+                    },
+                    {
+                      "color": "purple",
+                      "value": 201
+                    },
+                    {
+                      "color": "dark-red",
+                      "value": 301
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      },
+      "id": 13,
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 16,
+        "h": 11
+      },
+      "description": "Pollutant concentrations in ug/m3, latest hour."
+    },
+    {
+      "type": "barchart",
+      "title": "Cities per AQI category",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT aqi_category AS category, count(*) AS cities FROM analytics.mart_city_exposure WHERE aqi IS NOT NULL GROUP BY 1 ORDER BY min(aqi)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "custom": {
+            "fillOpacity": 80
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "xField": "category",
+        "legend": {
+          "showLegend": false
+        },
+        "orientation": "horizontal"
+      },
+      "id": 14,
+      "gridPos": {
+        "x": 16,
+        "y": 32,
+        "w": 8,
+        "h": 11
+      }
+    },
+    {
+      "type": "table",
+      "title": "Air-quality alerts per city in range",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT station_id AS city, count(*) FILTER (WHERE severity = 'critical') AS critical, count(*) FILTER (WHERE severity = 'warning') AS warning, round(max(value)::numeric) AS peak_aqi, to_char(max(event_time), 'MM-DD HH24:MI') AS latest FROM alerts WHERE rule_id = 'air_quality_unhealthy' AND $__timeFilter(event_time) GROUP BY 1 ORDER BY 2 DESC, 3 DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      },
+      "id": 15,
+      "gridPos": {
+        "x": 0,
+        "y": 43,
+        "w": 16,
+        "h": 8
+      },
+      "description": "Rule air_quality_unhealthy: warning at AQI 151, critical at 201. Alerts are de-duplicated per city and cool-down period."
+    },
+    {
+      "type": "text",
+      "title": "What the numbers are",
+      "options": {
+        "mode": "markdown",
+        "content": "**Model, not sensors.** AQI and pollutants come from Open-Meteo's air-quality API, which serves the CAMS atmospheric model for the grid cell of each city. They are estimates for an area, not readings from a monitoring station, and can differ a lot from a street-level sensor.\n\n**AQI** is the US EPA index computed by the provider from the pollutant concentrations.\n\nGround-sensor data (OpenAQ) is planned as an optional branch."
+      },
+      "id": 16,
+      "gridPos": {
+        "x": 16,
+        "y": 43,
+        "w": 8,
+        "h": 8
+      }
+    }
+  ]
+}

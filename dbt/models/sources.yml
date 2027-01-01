@@ -1,0 +1,44 @@
+version: 2
+
+sources:
+  - name: gip
+    description: The serving layer written by the Flink jobs (TimescaleDB + PostGIS).
+    schema: public
+    tables:
+      - name: observations
+        description: >
+          Canonical long-format fact table. One row is one metric of one station at one event time.
+          Written idempotently by `gip-serve`.
+        loaded_at_field: processed_at
+        # Freshness is a pipeline-health signal, not a data test: run `dbt source freshness`.
+        freshness:
+          warn_after: {count: 30, period: minute}
+          error_after: {count: 6, period: hour}
+        columns:
+          - name: obs_id
+            data_tests: [not_null]
+          - name: station_id
+            data_tests: [not_null]
+          - name: metric
+            data_tests: [not_null]
+          - name: event_time
+            data_tests: [not_null]
+          - name: domain
+            data_tests:
+              - accepted_values:
+                  arguments:
+                    values: [weather, air_quality, flood, hazard, traffic]
+
+      - name: obs_hourly
+        description: >
+          TimescaleDB continuous aggregate of weather, air-quality and flood metrics per station and
+          hour. Complete even after bulk replays, unlike the Flink hourly windows.
+        freshness: null
+
+      - name: anomalies
+        description: Rolling z-score outliers flagged by the streaming job.
+        freshness: null
+
+      - name: dq_rejects
+        description: Every record that failed a data-quality rule, with the reason.
+        freshness: null

@@ -1,0 +1,136 @@
+apiVersion: 1
+
+# Two kinds of rule. The streaming job `gip-alerts` decides WHAT is happening in the world and
+# writes it to the `alerts` table. Grafana decides who gets TOLD, and also watches the platform
+# itself: a silent pipeline would otherwise look exactly like a quiet world.
+groups:
+  - orgId: 1
+    name: gip-platform
+    folder: GIP
+    interval: 1m
+    rules:
+
+      - uid: gip-critical-alert
+        title: Critical alert raised
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: gip-pg
+            model:
+              refId: A
+              editorMode: code
+              format: table
+              rawQuery: true
+              # River alerts that no neighbouring gauge confirms are left out (see
+              # river_alert_review): they are mostly sensor faults and would page people for nothing.
+              rawSql: |
+                SELECT count(*)::float AS value
+                FROM alerts a
+                LEFT JOIN river_alert_review r ON r.alert_id = a.alert_id
+                WHERE a.severity = 'critical'
+                  AND a.event_time > now() - interval '30 minutes'
+                  AND NOT COALESCE(r.uncorroborated, false)
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              settings: { mode: dropNN }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          summary: A critical alert was raised in the last 30 minutes
+          description: See the alerts table (view alerts_active) for which rule and station.
+        labels:
+          severity: critical
+
+      - uid: gip-pipeline-stalled
+        title: Pipeline stalled
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: gip-pg
+            model:
+              refId: A
+              editorMode: code
+              format: table
+              rawQuery: true
+              rawSql: |
+                SELECT coalesce(extract(epoch FROM now() - max(processed_at)) / 60, 1e9)::float AS value
+                FROM observations
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              settings: { mode: dropNN }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [15] }
+        noDataState: Alerting
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: No observation has reached the database for over 15 minutes
+          description: Check the ingest container, the Flink jobs (http://localhost:8081) and Kafka lag.
+        labels:
+          severity: warning
+
+      - uid: gip-reject-burst
+        title: Data-quality rejects burst
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: gip-pg
+            model:
+              refId: A
+              editorMode: code
+              format: table
+              rawQuery: true
+              rawSql: |
+                SELECT count(*)::float AS value FROM dq_rejects WHERE rejected_at > now() - interval '15 minutes'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              settings: { mode: dropNN }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [100] }
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          summary: More than 100 records failed data-quality rules in 15 minutes
+          description: A source changed its format or went bad. Group dq_rejects by reason, source and metric.
+        labels:
+          severity: warning

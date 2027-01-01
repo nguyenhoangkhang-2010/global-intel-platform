@@ -74,7 +74,7 @@ SELECT
   STDDEV_SAMP(`value`) OVER w AS window_std,
   COUNT(*)             OVER w AS n
 FROM clean_src
-WHERE metric IN ('temperature', 'pressure', 'pm10', 'pm2_5', 'no2', 'o3', 'river_discharge')
+WHERE metric IN ('temperature', 'pressure', 'pm10', 'pm2_5', 'no2', 'o3', 'river_discharge', 'river_level')
 WINDOW w AS (
   PARTITION BY station_id, metric
   ORDER BY proc

@@ -10,6 +10,8 @@ export S3_SECRET_KEY="${S3_SECRET_KEY:-gipsecret}"
 export GROUP_SUFFIX="${GROUP_SUFFIX:-}"
 export WATERMARK_DELAY_HOURS="${WATERMARK_DELAY_HOURS:-2}"
 
+# Literal on purpose: envsubst receives this list of variable names, the shell must not expand it.
+# shellcheck disable=SC2016
 VARS='${STARTUP_MODE} ${POSTGRES_PASSWORD} ${S3_ACCESS_KEY} ${S3_SECRET_KEY} ${GROUP_SUFFIX} ${WATERMARK_DELAY_HOURS}'
 FLINK=/opt/flink/bin
 
@@ -27,6 +29,7 @@ submit() {
 submit gip-normalize /opt/flink/sql/10_normalize.sql
 submit gip-serve     /opt/flink/sql/20_serve.sql
 submit gip-lake      /opt/flink/sql/30_lake.sql
+submit gip-alerts    /opt/flink/sql/40_alerts.sql
 
 echo ">> running jobs:"
 "$FLINK/flink" list -r

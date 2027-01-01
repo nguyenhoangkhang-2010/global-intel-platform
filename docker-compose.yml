@@ -72,6 +72,10 @@ services:
     environment:
       KAFKA_BOOTSTRAP: kafka:9092
       GIP_CITIES: /app/config/cities.yaml
+      GIP_UKFLOOD_CONFIG: /app/config/uk_flood.yaml
+      GIP_USGS_CONFIG: /app/config/us_gauges.yaml
+      GIP_TIDE_CONFIG: /app/config/tide_gauges.yaml
+      GIP_UKEA_SCOPE: ${GIP_UKEA_SCOPE:-}
     volumes:
       - ./config:/app/config:ro
     command: ["live"]
@@ -198,6 +202,131 @@ services:
     entrypoint: ["/bin/bash", "/opt/flink/submit.sh"]
     restart: "no"
 
+  # ------------------------------------------------------------------ Scale-out benchmark
+  # A separate, throw-away Flink cluster for scripts/bench_scaleout.py, so the benchmark never shares
+  # slots, state or checkpoints with the live jobs. Not part of `docker compose up` (profile "bench").
+  # Every worker is the same small machine: ONE slot, ONE vCPU, ~1.2 GB. Scaling out means adding
+  # workers (`--scale bench-taskmanager=N`), not enlarging them. -D arguments override the baked
+  # config.yaml, and they keep this cluster pointed at itself and away from the live JobManager.
+  bench-jobmanager:
+    <<: *flink
+    profiles: ["bench"]
+    command: jobmanager   # jobmanager.sh reads a 2nd argument as a host name, so no -D options here
+    environment:
+      <<: *flink-env
+      JOB_MANAGER_RPC_ADDRESS: bench-jobmanager
+      FLINK_PROPERTIES: |
+        s3.access-key: ${S3_ACCESS_KEY:-gipaccess}
+        s3.secret-key: ${S3_SECRET_KEY:-gipsecret}
+        jobmanager.memory.process.size: 800m
+        rest.address: bench-jobmanager
+    ports:
+      - "8082:8081"
+    depends_on:
+      s3-init: { condition: service_completed_successfully }
+      kafka-init: { condition: service_completed_successfully }
+    volumes:
+      - ./flink/sql:/opt/flink/sql:ro
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8081'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  bench-taskmanager:
+    <<: *flink
+    profiles: ["bench"]
+    command:
+      - taskmanager
+      - -Djobmanager.rpc.address=bench-jobmanager
+      - -Dtaskmanager.numberOfTaskSlots=1
+      - -Dtaskmanager.memory.process.size=1100m
+      - -Dtaskmanager.memory.managed.size=160m
+      - -Dtaskmanager.memory.network.min=48m
+      - -Dtaskmanager.memory.network.max=48m
+    environment:
+      <<: *flink-env
+      JOB_MANAGER_RPC_ADDRESS: bench-jobmanager
+    depends_on:
+      bench-jobmanager: { condition: service_healthy }
+    cpus: 1
+    mem_limit: 1280m
+    restart: "no"
+
+  # ------------------------------------------------------------------ Transformation
+  # Not part of `docker compose up`: run it on demand, e.g.  docker compose run --rm dbt build
+  dbt:
+    build: ./dbt
+    profiles: ["tools"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      PGHOST: postgres
+      PGUSER: gip
+      PGPASSWORD: ${POSTGRES_PASSWORD:-gip_dev_password}
+      PGDATABASE: gip
+    volumes:
+      - ./dbt:/dbt:ro
+
+  # Keeps the marts current: rebuilds every model on a timer, so the dashboards that read them
+  # (flood risk, city exposure) follow the live data. It runs `dbt run`, not `dbt build`: a failing
+  # data test would otherwise skip the downstream marts and leave them silently stale. Tests stay a
+  # deliberate step (`docker compose run --rm dbt build`, and CI). Interval: DBT_REFRESH_SECONDS.
+  dbt-refresh:
+    build: ./dbt
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      PGHOST: postgres
+      PGUSER: gip
+      PGPASSWORD: ${POSTGRES_PASSWORD:-gip_dev_password}
+      PGDATABASE: gip
+      DBT_REFRESH_SECONDS: ${DBT_REFRESH_SECONDS:-300}
+    volumes:
+      - ./dbt:/dbt:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          echo "$$(date -u +%FT%TZ) refreshing marts"
+          dbt run 2>&1 | tail -n 3
+          sleep "$$DBT_REFRESH_SECONDS"
+        done
+    restart: unless-stopped
+
+  # Keeps the Iceberg lake healthy. gip-lake commits on every checkpoint and, in upsert mode, adds an
+  # equality-delete file with each data file, so the table accumulates thousands of tiny files a day
+  # and a metadata.json per commit. Every LAKE_MAINTENANCE_SECONDS this compacts them (applying the
+  # deletes), expires snapshots older than LAKE_RETAIN_DAYS and removes orphaned files. One-off use:
+  #   docker compose run --rm --no-deps lake-maintenance report | run --verify | replay ... | test
+  lake-maintenance:
+    build: ./lake-maintenance
+    depends_on:
+      iceberg-rest: { condition: service_healthy }
+      s3: { condition: service_healthy }
+    environment:
+      ICEBERG_URI: http://iceberg-rest:8181
+      KAFKA_BOOTSTRAP: kafka:9092   # for `replay`
+      S3_ENDPOINT: http://s3:8333
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-gipaccess}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-gipsecret}
+      LAKE_MAINTENANCE_SECONDS: ${LAKE_MAINTENANCE_SECONDS:-3600}
+      LAKE_RETAIN_DAYS: ${LAKE_RETAIN_DAYS:-7}
+      LAKE_RETAIN_LAST: ${LAKE_RETAIN_LAST:-10}
+      LAKE_ORPHAN_AGE_HOURS: ${LAKE_ORPHAN_AGE_HOURS:-72}
+    command: ["loop"]
+    mem_limit: 3g
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------ Alert notifications
+  # Stand-in for Slack / PagerDuty: Grafana's contact point posts here (see alerting/sink).
+  alert-sink:
+    build: ./alerting/sink
+    ports:
+      - "8088:8088"
+    restart: unless-stopped
+
   # ------------------------------------------------------------------ Observability / BI
   prometheus:
     image: prom/prometheus:latest
@@ -212,6 +341,7 @@ services:
       - "3001:3000"
     depends_on:
       postgres: { condition: service_healthy }
+      alert-sink: { condition: service_started }
     environment:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}

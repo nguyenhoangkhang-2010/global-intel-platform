@@ -1,0 +1,14 @@
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: gip-webhook
+    receivers:
+      - uid: gip-webhook-receiver
+        type: webhook
+        # alerting/sink is a local stand-in. Point this at Slack, PagerDuty, Teams or e-mail in a
+        # real deployment; the rules and the notification policy do not change.
+        settings:
+          url: http://alert-sink:8088/alerts
+          httpMethod: POST
+        disableResolveMessage: false

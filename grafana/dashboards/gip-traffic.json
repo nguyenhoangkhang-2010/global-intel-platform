@@ -1,0 +1,887 @@
+{
+  "uid": "gip-traffic",
+  "title": "GIP - Traffic (London)",
+  "tags": [
+    "gip",
+    "traffic",
+    "use-case"
+  ],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "editable": true,
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "templating": {
+    "list": []
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "title": "GIP dashboards",
+      "tags": [
+        "gip"
+      ],
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": true,
+      "icon": "external link"
+    }
+  ],
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Disruptions active now",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM (SELECT DISTINCT ON (station_id) station_id, lat, lon, value, event_time FROM observations WHERE source = 'tfl' AND metric = 'road_disruption_severity' AND event_time > now() - interval '6 hours' ORDER BY station_id, event_time DESC) l"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 1,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "description": "Distinct TfL road disruptions with an update in the last 6 hours (latest reading each)."
+    },
+    {
+      "type": "stat",
+      "title": "Serious or severe (3+)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM (SELECT DISTINCT ON (station_id) station_id, lat, lon, value, event_time FROM observations WHERE source = 'tfl' AND metric = 'road_disruption_severity' AND event_time > now() - interval '6 hours' ORDER BY station_id, event_time DESC) l WHERE value >= 3"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 5
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 2,
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Worst severity now",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT coalesce(max(value), 0) FROM (SELECT DISTINCT ON (station_id) station_id, lat, lon, value, event_time FROM observations WHERE source = 'tfl' AND metric = 'road_disruption_severity' AND event_time > now() - interval '6 hours' ORDER BY station_id, event_time DESC) l"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 2
+              },
+              {
+                "color": "orange",
+                "value": 3
+              },
+              {
+                "color": "red",
+                "value": 4
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 3,
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "description": "1 minimal, 2 moderate, 3 serious, 4 severe."
+    },
+    {
+      "type": "stat",
+      "title": "First seen in the last hour",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) FROM (SELECT station_id FROM observations WHERE source = 'tfl' AND metric = 'road_disruption_severity' AND event_time > now() - interval '30 days' GROUP BY 1 HAVING min(event_time) > now() - interval '1 hour') n"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 4,
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "description": "Disruptions whose first stored reading is under an hour old."
+    },
+    {
+      "type": "stat",
+      "title": "Seen in the last 7 days",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(DISTINCT station_id) FROM observations WHERE source = 'tfl' AND metric = 'road_disruption_severity' AND event_time > now() - interval '7 days'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 5,
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "description": "History starts 2026-11-26, when the TfL connector began."
+    },
+    {
+      "type": "stat",
+      "title": "Newest TfL reading (minutes ago)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT round(extract(epoch FROM now() - max(event_time)) / 60) FROM observations WHERE source = 'tfl' AND event_time > now() - interval '3 days'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "m",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 120
+              },
+              {
+                "color": "red",
+                "value": 360
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 6,
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "geomap",
+      "title": "Active road disruptions and flood-risk gauges",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT station_id, lat, lon, value AS severity FROM (SELECT DISTINCT ON (station_id) station_id, lat, lon, value, event_time FROM observations WHERE source = 'tfl' AND metric = 'road_disruption_severity' AND event_time > now() - interval '6 hours' ORDER BY station_id, event_time DESC) l"
+        },
+        {
+          "refId": "B",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT station_id, lat, lon, risk_score FROM analytics.mart_flood_risk WHERE risk_level IN ('watch', 'elevated', 'high')"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "severity"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 2
+                    },
+                    {
+                      "color": "orange",
+                      "value": 3
+                    },
+                    {
+                      "color": "red",
+                      "value": 4
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "view": {
+          "id": "coords",
+          "lat": 51.5,
+          "lon": -0.1,
+          "zoom": 9.2
+        },
+        "basemap": {
+          "type": "osm-standard",
+          "name": "Basemap"
+        },
+        "layers": [
+          {
+            "type": "markers",
+            "name": "Disruptions (severity)",
+            "tooltip": true,
+            "filterData": {
+              "id": "byRefId",
+              "options": "A"
+            },
+            "location": {
+              "mode": "coords",
+              "latitude": "lat",
+              "longitude": "lon"
+            },
+            "config": {
+              "showLegend": true,
+              "style": {
+                "size": {
+                  "fixed": 6
+                },
+                "color": {
+                  "fixed": "dark-green",
+                  "field": "severity"
+                },
+                "opacity": 0.8
+              }
+            }
+          },
+          {
+            "type": "markers",
+            "name": "Gauges at watch or above",
+            "tooltip": true,
+            "filterData": {
+              "id": "byRefId",
+              "options": "B"
+            },
+            "location": {
+              "mode": "coords",
+              "latitude": "lat",
+              "longitude": "lon"
+            },
+            "config": {
+              "showLegend": true,
+              "style": {
+                "size": {
+                  "fixed": 10
+                },
+                "color": {
+                  "fixed": "blue"
+                },
+                "opacity": 0.8
+              }
+            }
+          }
+        ],
+        "controls": {
+          "showZoom": true,
+          "mouseWheelZoom": true,
+          "showAttribution": true
+        },
+        "tooltip": {
+          "mode": "details"
+        }
+      },
+      "id": 7,
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 14,
+        "h": 12
+      },
+      "description": "Dots: TfL disruptions, green to red by severity. Blue: river gauges the flood index puts at watch or above."
+    },
+    {
+      "type": "barchart",
+      "title": "Disruptions by severity now",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT 'severity ' || value::int AS severity, count(*) AS disruptions FROM (SELECT DISTINCT ON (station_id) station_id, lat, lon, value, event_time FROM observations WHERE source = 'tfl' AND metric = 'road_disruption_severity' AND event_time > now() - interval '6 hours' ORDER BY station_id, event_time DESC) l GROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "custom": {
+            "fillOpacity": 80
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "xField": "severity",
+        "legend": {
+          "showLegend": false
+        },
+        "orientation": "horizontal"
+      },
+      "id": 8,
+      "gridPos": {
+        "x": 14,
+        "y": 4,
+        "w": 10,
+        "h": 6
+      }
+    },
+    {
+      "type": "table",
+      "title": "Gauges with disrupted roads within 3 km",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT station_id, risk_level, roads_disrupted AS roads, severe_roads AS severe, round(river_level_relative, 2) AS level_rel FROM analytics.mart_flood_risk WHERE roads_disrupted > 0 ORDER BY severe_roads DESC, roads_disrupted DESC LIMIT 12"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "risk_level"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "high": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "elevated": {
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "watch": {
+                        "color": "yellow",
+                        "index": 2
+                      },
+                      "normal": {
+                        "color": "green",
+                        "index": 3
+                      },
+                      "no_data": {
+                        "color": "text",
+                        "index": 4
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      },
+      "id": 9,
+      "gridPos": {
+        "x": 14,
+        "y": 10,
+        "w": 10,
+        "h": 6
+      },
+      "description": "Where road disruption and river level coincide. Coincidence is not cause: most disruptions are works and events."
+    },
+    {
+      "type": "timeseries",
+      "title": "Disruption updates per hour, by severity",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT time_bucket('1 hour', event_time) AS time, 'severity ' || value::int AS metric, count(DISTINCT station_id) AS value FROM observations WHERE source = 'tfl' AND $__timeFilter(event_time) GROUP BY 1, 2 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "lineWidth": 1,
+            "showPoints": "never",
+            "fillOpacity": 70,
+            "drawStyle": "bars",
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "severity 1"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "severity 2"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "severity 3"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "severity 4"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "id": 10,
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 24,
+        "h": 8
+      },
+      "description": "Counts disruptions that were updated in each hour, not disruptions that were open in it: the feed gives no end time."
+    },
+    {
+      "type": "timeseries",
+      "title": "London rainfall (mm per hour)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT bucket AS time, 'rain' AS metric, avg_value AS value FROM obs_hourly WHERE station_id = 'london' AND metric = 'precipitation' AND $__timeFilter(bucket) ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "lineWidth": 1,
+            "showPoints": "never",
+            "fillOpacity": 70,
+            "drawStyle": "bars"
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "id": 11,
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 7
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "London wind speed (m/s)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "gip-pg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT bucket AS time, 'wind' AS metric, avg_value AS value FROM obs_hourly WHERE station_id = 'london' AND metric = 'wind_speed' AND $__timeFilter(bucket) ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "lineWidth": 1,
+            "showPoints": "never",
+            "fillOpacity": 10
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "id": 12,
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 7
+      }
+    },
+    {
+      "type": "text",
+      "title": "Limits of this dashboard",
+      "options": {
+        "mode": "markdown",
+        "content": "- **London only.** The only open, keyless road feed integrated is TfL's road disruptions. Other cities have no traffic data here.\n- **Severity only.** The canonical record holds a 1-4 severity and a position. It does not hold the category (works, accident, event) or the street, so the dashboard cannot say what kind of disruption it is.\n- **Disruptions, not flow.** There is no speed or congestion measurement; free feeds for that do not exist at this scale.\n- **No end time.** A disruption is treated as active while it keeps being updated (6-hour window)."
+      },
+      "id": 13,
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 24,
+        "h": 5
+      }
+    }
+  ]
+}

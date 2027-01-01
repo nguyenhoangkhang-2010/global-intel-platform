@@ -1,0 +1,84 @@
+# Airflow schedules the dbt refresh, the lake maintenance, the backfills and the consistency check, in
+# place of the two timer loops of docker-compose.yml. Use both files together:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.airflow.yml up -d
+#
+# To make that the default of this checkout, set in a .env next to the compose file (';' between the
+# files on Windows, ':' on Linux and macOS):
+#
+#   COMPOSE_FILE=docker-compose.yml;docker-compose.airflow.yml
+#
+# UI: http://localhost:8090 (no login: bound to localhost, dev only). DAGs: airflow/dags.
+#
+# What changes in the existing services: `dbt-refresh` and `lake-maintenance` stop looping and idle.
+# They stay because they hold what the commands need (the dbt project and the database login, the
+# Iceberg and S3 settings); Airflow runs the commands inside them with docker exec (airflow/include/
+# gip_exec.py). Never run the loops and the DAGs together: two dbt runs on the same tables race.
+services:
+  dbt-refresh:
+    init: true
+    command:
+      - |
+        echo "the marts are refreshed by the Airflow DAG dbt_refresh; this container hosts its command"
+        exec sleep infinity
+
+  lake-maintenance:
+    init: true
+    command: ["idle"]
+
+  # Airflow's own metadata. Not the serving database: an orchestrator's bookkeeping does not belong in
+  # the store the dashboards read.
+  airflow-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: ${AIRFLOW_DB_PASSWORD:-airflow}
+      POSTGRES_DB: airflow
+    volumes:
+      - airflow-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airflow -d airflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: 256m
+    restart: unless-stopped
+
+  # `standalone` runs the API server, scheduler, DAG processor and triggerer in one container, with the
+  # LocalExecutor, which is enough for four DAGs and fits the memory of this single-machine stack.
+  airflow:
+    image: apache/airflow:3.4.1-python3.12
+    command: standalone
+    depends_on:
+      airflow-db: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+    environment:
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD:-airflow}@airflow-db/airflow
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "False"   # the loops it replaces start by themselves
+      AIRFLOW__CORE__PARALLELISM: "4"
+      AIRFLOW__DAG_PROCESSOR__PARSING_PROCESSES: "1"
+      AIRFLOW__DAG_PROCESSOR__REFRESH_INTERVAL: "30"
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "True"   # dev only: the port is bound to localhost
+      AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:-gip-dev-only-jwt-secret-change-before-sharing}
+      PYTHONPATH: /opt/airflow/include
+      COMPOSE_PROJECT_NAME: gip                              # how gip_exec.py finds the services' containers
+      ALERT_SINK_URL: http://alert-sink:8088
+      AIRFLOW_CONN_GIP_POSTGRES: postgresql://gip:${POSTGRES_PASSWORD:-gip_dev_password}@postgres:5432/gip
+    ports:
+      - "127.0.0.1:8090:8080"
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags:ro
+      - ./airflow/include:/opt/airflow/include:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/api/v2/monitor/health > /dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 120s
+    mem_limit: 2g
+    restart: unless-stopped
+
+volumes:
+  airflow-db:

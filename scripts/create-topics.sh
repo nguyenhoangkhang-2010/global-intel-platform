@@ -14,11 +14,14 @@ create() {
         --topic "$topic" --partitions "$PARTITIONS" --replication-factor 1 "$@"
 }
 
-for t in raw.weather raw.air_quality raw.flood raw.quake raw.traffic; do
+for t in raw.weather raw.air_quality raw.flood raw.quake raw.traffic raw.river_level raw.flood_warning raw.usgs_water raw.tide_level raw.gdacs raw.eonet; do
   create "$t" --config retention.ms=-1 --config compression.type=lz4
 done
 
 create clean.observations --config retention.ms=-1 --config compression.type=lz4
+
+# alerts: one message per alert event, keyed by alert_id (a notifier can de-duplicate on the key).
+create alerts --config retention.ms=-1 --config compression.type=lz4
 
 echo "topics:"
 "$KT" --bootstrap-server "$BOOTSTRAP" --list

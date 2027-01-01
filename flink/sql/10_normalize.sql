@@ -76,6 +76,101 @@ CREATE TABLE raw_traffic (
   'format' = 'json', 'json.ignore-parse-errors' = 'true'
 );
 
+-- UK Environment Agency river gauges: one JSON record per gauge reading.
+CREATE TABLE raw_river_level (
+  `_source` STRING, `_ingested_at` BIGINT,
+  station_ref STRING, label STRING, river STRING, town STRING,
+  lat DOUBLE, lon DOUBLE,
+  `dateTime` STRING, `value` DOUBLE, unit STRING, measure STRING,
+  datum DOUBLE, typicalRangeLow DOUBLE, typicalRangeHigh DOUBLE
+) WITH (
+  'connector' = 'kafka', 'topic' = 'raw.river_level',
+  'properties.bootstrap.servers' = 'kafka:9092',
+  'properties.group.id' = 'gip-normalize-river-level${GROUP_SUFFIX}',
+  'scan.startup.mode' = '${STARTUP_MODE}', 'properties.auto.offset.reset' = 'earliest',
+  'format' = 'json', 'json.ignore-parse-errors' = 'true'
+);
+
+-- UK Environment Agency official flood warnings (severityLevel 1 = severe ... 4 = no longer in force).
+CREATE TABLE raw_flood_warning (
+  `_source` STRING, `_ingested_at` BIGINT,
+  floodAreaID STRING, description STRING, severity STRING, severityLevel INT,
+  riverOrSea STRING, county STRING, isTidal BOOLEAN,
+  timeSeverityChanged STRING, timeRaised STRING,
+  lat DOUBLE, lon DOUBLE
+) WITH (
+  'connector' = 'kafka', 'topic' = 'raw.flood_warning',
+  'properties.bootstrap.servers' = 'kafka:9092',
+  'properties.group.id' = 'gip-normalize-flood-warning${GROUP_SUFFIX}',
+  'scan.startup.mode' = '${STARTUP_MODE}', 'properties.auto.offset.reset' = 'earliest',
+  'format' = 'json', 'json.ignore-parse-errors' = 'true'
+);
+
+-- USGS stream gauges: one record per (site, parameter, reading). Units are US customary, stamps
+-- are local time; dateTimeUtc is added at ingestion because the local stamps carry a UTC offset.
+-- p10/p90 are the site's 10th/90th percentile discharge for that calendar day (USGS statistics).
+CREATE TABLE raw_usgs_water (
+  `_source` STRING, `_ingested_at` BIGINT,
+  site_no STRING, site_name STRING, lat DOUBLE, lon DOUBLE,
+  parameter_cd STRING, unit STRING,
+  `dateTime` STRING, dateTimeUtc STRING, `value` DOUBLE, qualifiers STRING,
+  p10 DOUBLE, p90 DOUBLE
+) WITH (
+  'connector' = 'kafka', 'topic' = 'raw.usgs_water',
+  'properties.bootstrap.servers' = 'kafka:9092',
+  'properties.group.id' = 'gip-normalize-usgs-water${GROUP_SUFFIX}',
+  'scan.startup.mode' = '${STARTUP_MODE}', 'properties.auto.offset.reset' = 'earliest',
+  'format' = 'json', 'json.ignore-parse-errors' = 'true'
+);
+
+-- NOAA CO-OPS tide gauges. Note the source's dialect: `v` is a JSON string ("1.613"), the stamp is
+-- 'yyyy-MM-dd HH:mm' in GMT, and tidal_range (MHHW - MLLW, metres) comes from the metadata API.
+CREATE TABLE raw_tide_level (
+  `_source` STRING, `_ingested_at` BIGINT,
+  station STRING, name STRING, lat DOUBLE, lon DOUBLE,
+  t STRING, v DOUBLE, q STRING, datum STRING, unit STRING, tidal_range DOUBLE
+) WITH (
+  'connector' = 'kafka', 'topic' = 'raw.tide_level',
+  'properties.bootstrap.servers' = 'kafka:9092',
+  'properties.group.id' = 'gip-normalize-tide-level${GROUP_SUFFIX}',
+  'scan.startup.mode' = '${STARTUP_MODE}', 'properties.auto.offset.reset' = 'earliest',
+  'format' = 'json', 'json.ignore-parse-errors' = 'true'
+);
+
+-- GDACS (UN / European Commission) disaster events. One record per event update. Note the dialect:
+-- `iscurrent` is the string "true"/"false", the severity unit changes with the event type
+-- (magnitude for earthquakes, km/h for cyclones, ...), stamps are ISO without a zone.
+CREATE TABLE raw_gdacs (
+  `_source` STRING, `_ingested_at` BIGINT,
+  eventtype STRING, eventid BIGINT, episodeid BIGINT, name STRING,
+  alertlevel STRING, alertscore DOUBLE, iscurrent STRING, country STRING, iso3 STRING,
+  fromdate STRING, todate STRING, datemodified STRING,
+  severity DOUBLE, severitytext STRING, severityunit STRING,
+  lat DOUBLE, lon DOUBLE
+) WITH (
+  'connector' = 'kafka', 'topic' = 'raw.gdacs',
+  'properties.bootstrap.servers' = 'kafka:9092',
+  'properties.group.id' = 'gip-normalize-gdacs${GROUP_SUFFIX}',
+  'scan.startup.mode' = '${STARTUP_MODE}', 'properties.auto.offset.reset' = 'earliest',
+  'format' = 'json', 'json.ignore-parse-errors' = 'true'
+);
+
+-- NASA EONET natural events: one record per (event, geometry), plus a closing record (active = 0)
+-- for events that ended. Magnitude units differ by category (hectare or acres for wildfires,
+-- knots for storms, square nautical miles for sea ice).
+CREATE TABLE raw_eonet (
+  `_source` STRING, `_ingested_at` BIGINT,
+  id STRING, title STRING, category STRING, `date` STRING, geometryType STRING,
+  lat DOUBLE, lon DOUBLE, magnitudeValue DOUBLE, magnitudeUnit STRING,
+  active INT, closed STRING
+) WITH (
+  'connector' = 'kafka', 'topic' = 'raw.eonet',
+  'properties.bootstrap.servers' = 'kafka:9092',
+  'properties.group.id' = 'gip-normalize-eonet${GROUP_SUFFIX}',
+  'scan.startup.mode' = '${STARTUP_MODE}', 'properties.auto.offset.reset' = 'earliest',
+  'format' = 'json', 'json.ignore-parse-errors' = 'true'
+);
+
 -- ---------------------------------------------------------------- sinks
 CREATE TABLE clean_observations (
   obs_id STRING, source STRING, domain STRING, station_id STRING, metric STRING,
@@ -182,6 +277,153 @@ SELECT
   CAST(TO_TIMESTAMP_LTZ(t.`_ingested_at`, 3) AS TIMESTAMP(3)) AS ingest_time
 FROM raw_traffic AS t;
 
+-- COMMON SCALES for water levels. Every gauge measures against its own datum, so raw levels are
+-- not comparable between stations (Sacramento reads 103 ft, Potomac 4 ft). Each reading is therefore
+-- emitted as up to three metrics:
+--   river_level            the reading as reported (unit says which datum), converted to metres
+--   river_level_relative   (level - typical low) / (typical high - typical low): 0 = bottom of the
+--                          station's normal range, 1 = top of it, > 1 = above normal. Unit-free, so
+--                          it compares any station with any other and supports one alert threshold.
+--   river_level_aod        height above ordnance datum (UK stations only): mASD reading + the
+--                          gauge-zero offset. Checked on 56 Thames stations: mAOD falls steadily
+--                          downstream (Spearman -0.998 against longitude; the raw reading: 0.11).
+-- A derived metric that cannot be computed (no reference data) is dropped, not rejected: it is not
+-- a data-quality failure. A missing primary reading is still rejected as null_value.
+
+-- Real gauge readings. station_id gets an 'ea:' prefix so it can never collide with a city id.
+CREATE TEMPORARY VIEW river_level_long AS
+SELECT
+  CAST('uk-ea' AS STRING) AS source, CAST('flood' AS STRING) AS domain,
+  CONCAT('ea:', r.station_ref) AS station_id, r.lat AS lat, r.lon AS lon,
+  m.metric, m.val AS `value`, m.unit,
+  TO_TIMESTAMP(REPLACE(REPLACE(r.`dateTime`, 'T', ' '), 'Z', '')) AS event_time,
+  CAST(TO_TIMESTAMP_LTZ(r.`_ingested_at`, 3) AS TIMESTAMP(3)) AS ingest_time
+FROM raw_river_level AS r
+CROSS JOIN UNNEST(ARRAY[
+  ROW(CAST('river_level' AS STRING), r.`value`, r.unit),
+  ROW(CAST('river_level_relative' AS STRING),
+      CASE WHEN r.typicalRangeHigh > r.typicalRangeLow
+           THEN (r.`value` - r.typicalRangeLow) / (r.typicalRangeHigh - r.typicalRangeLow) END,
+      CAST('ratio' AS STRING)),
+  ROW(CAST('river_level_aod' AS STRING),
+      CASE WHEN r.unit = 'mASD' AND r.datum IS NOT NULL THEN r.`value` + r.datum
+           WHEN r.unit = 'mAOD' THEN r.`value` END,
+      CAST('mAOD' AS STRING))
+]) AS m(metric, val, unit)
+WHERE m.metric = 'river_level' OR m.val IS NOT NULL;
+
+-- USGS gauges. Discharge is converted ft3/s -> m3/s (same unit as the Open-Meteo river_discharge);
+-- gage height ft -> m, still against the site's own datum. The relative scale uses discharge,
+-- because USGS publishes percentiles for discharge only.
+CREATE TEMPORARY VIEW usgs_water_long AS
+SELECT
+  CAST('usgs-nwis' AS STRING) AS source, CAST('flood' AS STRING) AS domain,
+  CONCAT('usgs:', u.site_no) AS station_id, u.lat AS lat, u.lon AS lon,
+  m.metric, m.val AS `value`, m.unit,
+  TO_TIMESTAMP(REPLACE(REPLACE(u.dateTimeUtc, 'T', ' '), 'Z', '')) AS event_time,
+  CAST(TO_TIMESTAMP_LTZ(u.`_ingested_at`, 3) AS TIMESTAMP(3)) AS ingest_time
+FROM raw_usgs_water AS u
+CROSS JOIN UNNEST(ARRAY[
+  ROW(CAST('river_discharge' AS STRING),
+      CASE WHEN u.parameter_cd = '00060' THEN u.`value` * 0.028316847 END,
+      CAST('m3/s' AS STRING)),
+  ROW(CAST('river_discharge_relative' AS STRING),
+      CASE WHEN u.parameter_cd = '00060' AND u.p90 > u.p10
+           THEN (u.`value` - u.p10) / (u.p90 - u.p10) END,
+      CAST('ratio' AS STRING)),
+  ROW(CAST('river_level' AS STRING),
+      CASE WHEN u.parameter_cd = '00065' THEN u.`value` * 0.3048 END,
+      CAST('m' AS STRING))
+]) AS m(metric, val, unit)
+WHERE (u.parameter_cd = '00060'
+       AND (m.metric = 'river_discharge' OR (m.metric = 'river_discharge_relative' AND m.val IS NOT NULL)))
+   OR (u.parameter_cd = '00065' AND m.metric = 'river_level');
+
+-- NOAA tide gauges, against MLLW. tide_level_relative = level / tidal range (MHHW - MLLW):
+-- 0 = average lowest tide of the day, 1 = average highest tide of the day, > 1 = above it.
+CREATE TEMPORARY VIEW tide_level_long AS
+SELECT
+  CAST('noaa' AS STRING) AS source, CAST('flood' AS STRING) AS domain,
+  CONCAT('noaa:', n.station) AS station_id, n.lat AS lat, n.lon AS lon,
+  m.metric, m.val AS `value`, m.unit,
+  TO_TIMESTAMP(n.t || ':00') AS event_time,
+  CAST(TO_TIMESTAMP_LTZ(n.`_ingested_at`, 3) AS TIMESTAMP(3)) AS ingest_time
+FROM raw_tide_level AS n
+CROSS JOIN UNNEST(ARRAY[
+  ROW(CAST('tide_level' AS STRING), n.v, CAST('m' AS STRING)),
+  ROW(CAST('tide_level_relative' AS STRING),
+      CASE WHEN n.tidal_range > 0 THEN n.v / n.tidal_range END,
+      CAST('ratio' AS STRING))
+]) AS m(metric, val, unit)
+WHERE m.metric = 'tide_level' OR m.val IS NOT NULL;
+
+-- Warning severity on a 1..4 scale where a HIGHER number is WORSE (the API's own levels run the
+-- other way round: 1 = severe). 1 = warning no longer in force. event_time is when the severity
+-- last changed, so a warning that persists is deduplicated and a change in severity is a new row.
+CREATE TEMPORARY VIEW flood_warning_long AS
+SELECT
+  CAST('uk-ea' AS STRING) AS source, CAST('flood' AS STRING) AS domain,
+  CONCAT('ea:', w.floodAreaID) AS station_id, w.lat AS lat, w.lon AS lon,
+  CAST('flood_warning_level' AS STRING) AS metric,
+  CASE w.severityLevel
+    WHEN 1 THEN 4.0
+    WHEN 2 THEN 3.0
+    WHEN 3 THEN 2.0
+    WHEN 4 THEN 1.0
+    ELSE CAST(NULL AS DOUBLE)
+  END AS `value`,
+  CAST('ordinal' AS STRING) AS unit,
+  TO_TIMESTAMP(REPLACE(REPLACE(w.timeSeverityChanged, 'T', ' '), 'Z', '')) AS event_time,
+  CAST(TO_TIMESTAMP_LTZ(w.`_ingested_at`, 3) AS TIMESTAMP(3)) AS ingest_time
+FROM raw_flood_warning AS w;
+
+-- GDACS: alert level on a 1..3 ordinal scale (higher is worse) that is comparable across event
+-- types, and the event's own severity in the unit GDACS reports for that type. event_time is when
+-- GDACS last updated the event, so an escalation (Green to Orange) is a new observation.
+CREATE TEMPORARY VIEW gdacs_long AS
+SELECT
+  CAST('gdacs' AS STRING) AS source, CAST('hazard' AS STRING) AS domain,
+  CONCAT('gdacs:', g.eventtype, ':', CAST(g.eventid AS STRING)) AS station_id,
+  g.lat AS lat, g.lon AS lon,
+  m.metric, m.val AS `value`, m.unit,
+  TO_TIMESTAMP(REPLACE(g.datemodified, 'T', ' ')) AS event_time,
+  CAST(TO_TIMESTAMP_LTZ(g.`_ingested_at`, 3) AS TIMESTAMP(3)) AS ingest_time
+FROM raw_gdacs AS g
+CROSS JOIN UNNEST(ARRAY[
+  ROW(CAST('disaster_alert_level' AS STRING),
+      CASE g.alertlevel WHEN 'Green' THEN 1.0 WHEN 'Orange' THEN 2.0 WHEN 'Red' THEN 3.0 END,
+      CAST('ordinal' AS STRING)),
+  ROW(CAST('disaster_severity' AS STRING), g.severity, g.severityunit)
+]) AS m(metric, val, unit)
+WHERE m.metric = 'disaster_alert_level' OR m.val IS NOT NULL;
+
+-- EONET: units are brought to hectares (wildfires, sea ice) and metres per second (storms), and
+-- each physical quantity gets its own metric because they cannot be compared. natural_event_active
+-- is 1 while the event is tracked and 0 on its closing record. An event whose magnitude has an
+-- unknown unit simply has no magnitude row.
+CREATE TEMPORARY VIEW eonet_long AS
+SELECT
+  CAST('eonet' AS STRING) AS source, CAST('hazard' AS STRING) AS domain,
+  CONCAT('eonet:', e.category, ':', e.id) AS station_id, e.lat AS lat, e.lon AS lon,
+  m.metric, m.val AS `value`, m.unit,
+  TO_TIMESTAMP(REPLACE(REPLACE(e.`date`, 'T', ' '), 'Z', '')) AS event_time,
+  CAST(TO_TIMESTAMP_LTZ(e.`_ingested_at`, 3) AS TIMESTAMP(3)) AS ingest_time
+FROM raw_eonet AS e
+CROSS JOIN UNNEST(ARRAY[
+  ROW(CAST('natural_event_active' AS STRING), CAST(e.active AS DOUBLE), CAST('flag' AS STRING)),
+  ROW(CAST('wildfire_area' AS STRING),
+      CASE e.magnitudeUnit WHEN 'hectare' THEN e.magnitudeValue
+                           WHEN 'acres'   THEN e.magnitudeValue * 0.40468564224 END,
+      CAST('ha' AS STRING)),
+  ROW(CAST('storm_wind_speed' AS STRING),
+      CASE e.magnitudeUnit WHEN 'kts' THEN e.magnitudeValue * 0.514444 END,
+      CAST('m/s' AS STRING)),
+  ROW(CAST('ice_area' AS STRING),
+      CASE e.magnitudeUnit WHEN 'NM^2' THEN e.magnitudeValue * 342.9904 END,
+      CAST('ha' AS STRING))
+]) AS m(metric, val, unit)
+WHERE m.metric = 'natural_event_active' OR m.val IS NOT NULL;
+
 CREATE TEMPORARY VIEW obs_union AS
 SELECT source, domain, station_id, lat, lon, metric, `value`, unit, event_time, ingest_time FROM weather_long
 UNION ALL
@@ -191,7 +433,19 @@ SELECT source, domain, station_id, lat, lon, metric, `value`, unit, event_time, 
 UNION ALL
 SELECT source, domain, station_id, lat, lon, metric, `value`, unit, event_time, ingest_time FROM quake_long
 UNION ALL
-SELECT source, domain, station_id, lat, lon, metric, `value`, unit, event_time, ingest_time FROM traffic_long;
+SELECT source, domain, station_id, lat, lon, metric, `value`, unit, event_time, ingest_time FROM traffic_long
+UNION ALL
+SELECT source, domain, station_id, lat, lon, metric, `value`, unit, event_time, ingest_time FROM river_level_long
+UNION ALL
+SELECT source, domain, station_id, lat, lon, metric, `value`, unit, event_time, ingest_time FROM flood_warning_long
+UNION ALL
+SELECT source, domain, station_id, lat, lon, metric, `value`, unit, event_time, ingest_time FROM usgs_water_long
+UNION ALL
+SELECT source, domain, station_id, lat, lon, metric, `value`, unit, event_time, ingest_time FROM tide_level_long
+UNION ALL
+SELECT source, domain, station_id, lat, lon, metric, `value`, unit, event_time, ingest_time FROM gdacs_long
+UNION ALL
+SELECT source, domain, station_id, lat, lon, metric, `value`, unit, event_time, ingest_time FROM eonet_long;
 
 -- ---------------------------------------------------------------- data quality
 -- A record is either clean (reason IS NULL) or rejected with the FIRST rule it violates.
@@ -216,7 +470,26 @@ SELECT
       OR (metric IN ('pm10', 'pm2_5', 'no2', 'o3')
                                      AND (`value` < 0   OR `value` > 2000))
       OR (metric = 'aqi_us'          AND (`value` < 0   OR `value` > 1000))
-      OR (metric = 'river_discharge' AND (`value` < 0   OR `value` > 1000000))
+      -- Negative discharge is physical at tidal gauges: the flow reverses when the tide comes in
+      -- (Sacramento at Freeport reads down to -23 m3/s). A rule requiring >= 0 rejected real data.
+      OR (metric = 'river_discharge' AND (`value` < -50000 OR `value` > 1000000))
+      OR (metric = 'river_level'     AND (`value` < -100 OR `value` > 1500))
+      OR (metric = 'river_level_aod' AND (`value` < -100 OR `value` > 1500))
+      OR (metric = 'tide_level'      AND (`value` < -20  OR `value` > 20))
+      OR (metric = 'disaster_alert_level'
+                                     AND (`value` < 1   OR `value` > 3))
+      OR (metric = 'disaster_severity'
+                                     AND (`value` < -1  OR `value` > 10000000))
+      OR (metric = 'natural_event_active'
+                                     AND (`value` < 0   OR `value` > 1))
+      OR (metric = 'wildfire_area'   AND (`value` < 0   OR `value` > 100000000))
+      OR (metric = 'ice_area'        AND (`value` < 0   OR `value` > 10000000000))
+      OR (metric = 'storm_wind_speed'
+                                     AND (`value` < 0   OR `value` > 150))
+      OR (metric IN ('river_level_relative', 'river_discharge_relative', 'tide_level_relative')
+                                     AND (`value` < -100 OR `value` > 1000))
+      OR (metric = 'flood_warning_level'
+                                     AND (`value` < 1   OR `value` > 4))
       OR (metric = 'quake_magnitude' AND (`value` < -2  OR `value` > 10))
       OR (metric = 'quake_depth'     AND (`value` < -5  OR `value` > 800))
       OR (metric = 'road_disruption_severity'
