@@ -38,6 +38,10 @@ def test_the_city_table_reaches_the_connectors_that_poll_by_city():
     assert {n for n, j in JOBS.items() if changes in j.inputs} == {"ingest.weather", "ingest.air_quality", "ingest.flood"}
 
 
+def test_the_api_is_a_reader_like_a_dashboard():
+    assert {"gip.analytics.mart_flood_risk", "gip.public.alerts"} <= names(JOBS["gip-api"].inputs)
+
+
 def test_nothing_reads_a_table_that_nothing_writes():
     assert g.unproduced(list(JOBS.values()), g.dbt_models()) == {}
 

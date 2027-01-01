@@ -8,6 +8,7 @@ from the files that define it, so the graph cannot drift from the code:
     Flink jobs, topic or table in and out  flink/sql/*.sql (through every view)
     views and the continuous aggregate     db/init/*.sql
     dashboard <- tables                    grafana/dashboards/*.json
+    HTTP API <- tables                     api/gip_api/models.py
 
 The Flink jobs also get real runs: the cluster is polled, and a job that stops shows as stopped.
 
@@ -74,7 +75,7 @@ class LineageError(RuntimeError):
 @dataclass
 class Job:
     name: str
-    kind: str                             # CONNECTOR, JOB, VIEW or DASHBOARD
+    kind: str                             # CONNECTOR, JOB, VIEW, DASHBOARD or SERVICE
     integration: str
     inputs: set[Dataset] = field(default_factory=set)
     outputs: set[Dataset] = field(default_factory=set)
@@ -187,6 +188,14 @@ def dashboard_job(dashboard: dict) -> Job:
                {table(r) for q in queries for r in references(q)})
 
 
+def api_job(models: str) -> Job:
+    """The API's models name the relation each of them is read from."""
+    relations = re.findall(r'relation: ClassVar\[str\] = "([\w.]+)"', models)
+    if not relations:
+        raise LineageError("the API's models name no relation")
+    return Job("gip-api", "SERVICE", "PYTHON", {table(r) for r in relations})
+
+
 def connector_jobs() -> list[Job]:
     jobs = [Job(f"ingest.{t.removeprefix('raw.')}", "CONNECTOR", "PYTHON", {source}, {topic(t), topic(DLQ)}, True)
             for t, source in SOURCES.items()]
@@ -205,7 +214,8 @@ def read_jobs(root: Path = ROOT) -> list[Job]:
 
     return (connector_jobs() + [flink_job(s) for s in text("flink/sql/*.sql")]
             + [j for s in text("db/init/*.sql") for j in view_jobs(s)]
-            + [dashboard_job(json.loads(s)) for s in text("grafana/dashboards/*.json")])
+            + [dashboard_job(json.loads(s)) for s in text("grafana/dashboards/*.json")]
+            + [api_job(s) for s in text("api/gip_api/models.py")])
 
 
 def dbt_models(root: Path = ROOT) -> set[Dataset]:
