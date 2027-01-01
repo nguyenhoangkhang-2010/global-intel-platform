@@ -331,7 +331,7 @@ services:
       - |
         while true; do
           echo "$$(date -u +%FT%TZ) refreshing marts"
-          dbt run 2>&1 | tail -n 3
+          sh /dbt/run.sh 2>&1 | tail -n 3
           sleep "$$DBT_REFRESH_SECONDS"
         done
     restart: unless-stopped

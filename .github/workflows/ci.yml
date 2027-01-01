@@ -25,8 +25,13 @@ jobs:
       - name: The Airflow override is valid on top of it
         run: docker compose -f docker-compose.yml -f docker-compose.airflow.yml config -q
 
+      - name: The lineage override is valid, alone and together with Airflow
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.lineage.yml config -q
+          GIP_LINEAGE=1 docker compose -f docker-compose.yml -f docker-compose.airflow.yml -f docker-compose.lineage.yml config -q
+
       - name: Shell scripts pass shellcheck
-        run: shellcheck -x scripts/*.sh flink/submit.sh lake-maintenance/entrypoint.sh
+        run: shellcheck -x scripts/*.sh flink/submit.sh lake-maintenance/entrypoint.sh dbt/run.sh
 
       - name: Every SQL template placeholder has a substitution
         run: bash scripts/check-sql-templates.sh
@@ -35,6 +40,11 @@ jobs:
         run: |
           pip install --quiet pytest
           python -m pytest -q -p no:cacheprovider scripts/tests
+
+      - name: Lineage resolves, and no dashboard, view or job reads what nothing writes
+        run: |
+          python -m pytest -q -p no:cacheprovider lineage/tests
+          python lineage/gip_lineage.py graph
 
       - name: Airflow DAG logic and the docker exec wrapper (no Airflow needed)
         run: python -m pytest -q -p no:cacheprovider airflow/tests/test_gip_logic.py airflow/tests/test_gip_exec.py
