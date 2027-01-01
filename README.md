@@ -212,6 +212,27 @@ required one is refused; adding an optional field is allowed. The contracts were
 everything on the topics, about 18 million messages with no violation. Messages stay plain JSON, so
 the registry is the catalogue and the gate, not a serializer ([runbook](docs/runbook.md#data-contracts)).
 
+## Change data capture
+
+Adding a city used to mean editing a file and restarting the connector. With an optional compose file
+it is an `INSERT`: Debezium reads the change from PostgreSQL's log and publishes it to Kafka, and the
+live connector follows that topic.
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.cdc.yml up -d
+docker compose exec postgres psql -U gip -d gip -c "INSERT INTO monitored_cities (id, name, country, lat, lon) VALUES ('danang', 'Da Nang', 'VN', 16.0544, 108.2022)"
+```
+
+Measured with that row: the connector knew it after about 0.2 s, its first readings were in the
+database after 16 s, and the next dbt refresh put it on the air-quality dashboard. An update, a delete
+and switching off a configured city work the same way, and the topic keeps the whole history of who
+changed what.
+
+Breaking it on purpose found a silent loss: with the heartbeat query first used here, the
+connector came back from a stop, reported RUNNING, and skipped the first row inserted while it was
+away (5 of 5 times in a quiet log). Heartbeats through a table fixed it (0 of 5), and
+`scripts/check-cdc.sh` guards it in CI ([runbook](docs/runbook.md#change-data-capture)).
+
 ## Lineage
 
 Which dashboards break if a river feed changes? An optional compose file adds Marquez, where
@@ -394,6 +415,7 @@ flink/             Dockerfile (connectors), config.yaml (checkpointing, RocksDB,
 db/init/           TimescaleDB hypertables, PostGIS geometry trigger, continuous aggregate
 dbt/               analytics layer: staging, intermediate models, flood-risk marts, tests
 schemas/           one JSON Schema per topic: the data contracts
+cdc/               Debezium connector and its setup; run by docker-compose.cdc.yml
 lineage/           OpenLineage emitter for what has no integration, Marquez settings, tests;
                    run by docker-compose.lineage.yml
 grafana/           provisioned datasources, the overview dashboard, and the five use-case dashboards
@@ -422,6 +444,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request:
 | Static checks | `docker compose config`, shellcheck, SQL template placeholders (`scripts/check-sql-templates.sh`), dashboard JSON, generated dashboards up to date (`scripts/build_dashboards.py --check`), YAML, the demo's, the scale-out runner's and the cost model's tests (`scripts/tests`), the Airflow and lineage overrides, the DAGs' logic tests, lineage that resolves end to end (`lineage/`) |
 | Ingestion unit tests | `pytest` over the connectors' parsing logic (no network, no Kafka) |
 | Data contracts | registers the base branch's schemas in an empty registry and checks that the new ones may follow them; a removed contract fails too |
+| Change data capture | starts PostgreSQL, Kafka and Debezium and checks that no change is lost across a stop of the connector (`scripts/check-cdc.sh`) |
 | Lake maintenance | builds the `lake-maintenance` image and runs its 71 tests inside it: planning logic, plus compaction, snapshot expiry, orphan removal, the damage check and replay (time travel, windows, filters, one pinned snapshot) on a throwaway Iceberg table |
 | Airflow DAGs | loads the four DAGs in the Airflow image the stack runs (version read from `docker-compose.airflow.yml`) and checks their schedules, parameters and failure callback |
 | Database schema | applies `db/init` twice to an empty TimescaleDB + PostGIS and asserts hypertables, the continuous aggregate, idempotent upserts and the geometry trigger (`scripts/check-db-init.sh`) |
@@ -443,7 +466,7 @@ cd ingestion; pip install -r requirements-dev.txt; python -m pytest -q
 - **Data coverage.** Road disruptions exist for London only, air quality and Open-Meteo river
   discharge are model output, and sources that publish only their latest value leave a permanent gap
   for the time the stack was off.
-- **Not built:** Superset, Debezium CDC, MQTT ingestion.
+- **Not built:** Superset, MQTT ingestion.
 
 Everything built, partly built and missing, with the reason, is in [docs/roadmap.md](docs/roadmap.md);
 how to operate it and what went wrong while building it is in [docs/runbook.md](docs/runbook.md).

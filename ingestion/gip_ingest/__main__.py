@@ -11,8 +11,9 @@ import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Callable, Iterable
 
+from . import cities as city_list
 from . import contracts, disasters, noaa_tides, scheduler, sources, ukea, usgs_water
-from .common import TOPICS, Http, KafkaOut, load_cities, now_ms
+from .common import TOPICS, City, Http, KafkaOut, load_cities, now_ms
 
 log = logging.getLogger("gip")
 
@@ -27,8 +28,19 @@ def _emit(out: KafkaOut, topic: str, records: Iterable[sources.Record]) -> int:
     return n
 
 
+# The sources that are asked per city: a change of the list is fetched from them at once.
+CITY_SOURCES = ("weather", "air", "flood")
+CITY_CHANGE_GAP_S = 15          # a burst of changes is one round of requests, not one each
+
+
 def run_live() -> None:
-    http, out, cities = Http(), KafkaOut(), load_cities()
+    http, out = Http(), KafkaOut()
+    feed = city_list.open_feed()
+    configured = load_cities()
+
+    def cities() -> list[City]:
+        return feed.current() if feed else configured
+
     interval = {
         "weather": int(os.environ.get("GIP_INTERVAL_WEATHER", 900)),
         "air": int(os.environ.get("GIP_INTERVAL_AIR", 1800)),
@@ -49,9 +61,9 @@ def run_live() -> None:
     tide_stations = noaa_tides.load_stations()
     tide_ranges = noaa_tides.TidalRanges(http)
     fetch: dict[str, Callable[[], Iterable[sources.Record]]] = {
-        "weather": lambda: sources.weather_live(http, cities),
-        "air": lambda: sources.air_live(http, cities),
-        "flood": lambda: sources.flood_live(http, cities),
+        "weather": lambda: sources.weather_live(http, cities()),
+        "air": lambda: sources.air_live(http, cities()),
+        "flood": lambda: sources.flood_live(http, cities()),
         "quake": lambda: sources.quake_live(http, "all_hour"),
         "traffic": lambda: sources.traffic_live(http),
         "river_level": lambda: ukea.river_levels_live(http, gauges.get()),
@@ -77,10 +89,18 @@ def run_live() -> None:
     # Each source polls in its own thread: GDACS can take minutes and must not delay the others.
     # A source that is still running is never started twice.
     running: dict[str, Future] = {}
-    log.info("live ingestion for %d cities, intervals=%s", len(cities), interval)
+    log.info("live ingestion for %d cities, intervals=%s", len(cities()), interval)
+    if feed:
+        feed.follow()
+    last_change = 0.0
     with ThreadPoolExecutor(max_workers=len(interval), thread_name_prefix="poll") as pool:
         while True:
             now = time.time()
+            if feed and feed.changed.is_set() and now - last_change >= CITY_CHANGE_GAP_S:
+                feed.changed.clear()
+                last_change = now
+                for name in CITY_SOURCES:
+                    sched.request(name)
             busy = {name for name, fut in running.items() if not fut.done()}
             for name in sched.due(now, busy):
                 sched.started(name, now)
@@ -92,7 +112,8 @@ def run_live() -> None:
 # --------------------------------------------------------------------------- backfill
 def run_backfill(args: argparse.Namespace) -> None:
     http, out = Http(), KafkaOut(args.bootstrap)
-    cities = load_cities(limit=args.cities)
+    feed = city_list.open_feed()
+    cities = city_list.select(feed.current() if feed else load_cities(), args.city, args.cities)
     wanted = [s.strip() for s in args.sources.split(",") if s.strip()]
     gauges = ukea.GaugeCache(http) if "river_level" in wanted else None
     usgs_sites = usgs_water.load_sites() if "usgs_water" in wanted else []
@@ -170,6 +191,7 @@ def main() -> None:
     bf.add_argument("--start", help="YYYY-MM-DD (overrides --days)")
     bf.add_argument("--end", help="YYYY-MM-DD (default: yesterday)")
     bf.add_argument("--cities", type=int, default=None, help="use the first N configured cities")
+    bf.add_argument("--city", action="append", help="only this city, by id (repeatable)")
     bf.add_argument("--window-days", type=int, default=30)
     bf.add_argument("--bootstrap", default=os.environ.get("KAFKA_BOOTSTRAP", "localhost:29092"))
 

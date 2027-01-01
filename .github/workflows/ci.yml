@@ -30,8 +30,13 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.lineage.yml config -q
           GIP_LINEAGE=1 docker compose -f docker-compose.yml -f docker-compose.airflow.yml -f docker-compose.lineage.yml config -q
 
+      - name: The change data capture override is valid, alone and with the others
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.cdc.yml config -q
+          docker compose -f docker-compose.yml -f docker-compose.airflow.yml -f docker-compose.lineage.yml -f docker-compose.cdc.yml config -q
+
       - name: Shell scripts pass shellcheck
-        run: shellcheck -x scripts/*.sh flink/submit.sh lake-maintenance/entrypoint.sh dbt/run.sh
+        run: shellcheck -x scripts/*.sh flink/submit.sh lake-maintenance/entrypoint.sh dbt/run.sh cdc/init.sh
 
       - name: Every SQL template placeholder has a substitution
         run: bash scripts/check-sql-templates.sh
@@ -113,6 +118,21 @@ jobs:
             docker compose run --rm --no-deps -v "$RUNNER_TEMP/base:/base:ro" schema-init schemas register --dir /base
           fi
           docker compose run --rm --no-deps schema-init schemas register
+
+  change-data-capture:
+    name: Change data capture
+    runs-on: ubuntu-latest
+    env:
+      COMPOSE_FILE: docker-compose.yml:docker-compose.cdc.yml
+    steps:
+      - uses: actions/checkout@v4
+      - name: Changes reach Kafka, also those made while the connector is down
+        run: |
+          docker compose up -d --wait debezium
+          docker compose up --no-deps --exit-code-from cdc-init cdc-init
+          bash scripts/check-cdc.sh
+      - if: failure()
+        run: docker compose logs --tail 80 debezium cdc-init
 
   lake-maintenance-tests:
     name: Lake maintenance (Spark + Iceberg)

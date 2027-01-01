@@ -61,6 +61,8 @@ SOURCES = {
     "raw.eonet": ("https://eonet.gsfc.nasa.gov", "events"),
 }
 DLQ = "dlq.raw"
+CITY_TABLE, CITY_CHANGES = "monitored_cities", "cdc.public.monitored_cities"   # through Debezium
+CITY_TOPICS = ("raw.weather", "raw.air_quality", "raw.flood")
 
 Dataset = tuple[str, str]                 # (namespace, name)
 
@@ -186,8 +188,12 @@ def dashboard_job(dashboard: dict) -> Job:
 
 
 def connector_jobs() -> list[Job]:
-    return [Job(f"ingest.{t.removeprefix('raw.')}", "CONNECTOR", "PYTHON", {source}, {topic(t), topic(DLQ)}, True)
+    jobs = [Job(f"ingest.{t.removeprefix('raw.')}", "CONNECTOR", "PYTHON", {source}, {topic(t), topic(DLQ)}, True)
             for t, source in SOURCES.items()]
+    for job in jobs:
+        if job.outputs & {topic(t) for t in CITY_TOPICS}:
+            job.inputs.add(topic(CITY_CHANGES))
+    return [*jobs, Job("debezium.monitored_cities", "CONNECTOR", "DEBEZIUM", {table(CITY_TABLE)}, {topic(CITY_CHANGES)}, True)]
 
 
 def read_jobs(root: Path = ROOT) -> list[Job]:

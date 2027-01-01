@@ -185,6 +185,10 @@ services:
 
   postgres:
     image: timescale/timescaledb-ha:pg16
+    # Logical decoding is for docker-compose.cdc.yml, but is set here for good: PostgreSQL refuses to
+    # start at a lower level while a replication slot exists, so the stack must come up with or without
+    # that file. The limit keeps a slot nobody reads from filling the disk with WAL.
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_slot_wal_keep_size=2GB"]
     ports:
       - "5432:5432"
     environment:

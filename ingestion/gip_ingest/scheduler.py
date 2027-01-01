@@ -21,6 +21,10 @@ class Scheduler:
         """Schedule the next run from the START of this one, so a slow poll does not drift the cadence."""
         self._next[name] = now + self.intervals[name]
 
+    def request(self, name: str) -> None:
+        """Due as soon as possible: at once, or right after the poll that is running now."""
+        self._next[name] = 0.0
+
     def failed(self, name: str, now: float) -> None:
         """Retry sooner than the normal interval, but never later than it."""
         self._next[name] = now + min(self.intervals[name], self.retry_s)
