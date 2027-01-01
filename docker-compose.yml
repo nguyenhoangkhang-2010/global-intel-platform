@@ -56,7 +56,7 @@ services:
     restart: "no"
 
   kafka-ui:
-    image: provectuslabs/kafka-ui:latest
+    image: provectuslabs/kafka-ui:v0.7.2
     depends_on:
       kafka: { condition: service_healthy }
     ports:
@@ -86,7 +86,7 @@ services:
   # longer pullable (Docker Hub and Quay both deny access), so SeaweedFS provides the S3 API.
   # Everything downstream only speaks S3, so swapping the store back is a config change.
   s3:
-    image: chrislusf/seaweedfs:latest
+    image: chrislusf/seaweedfs:4.55
     command: server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json -master.volumeSizeLimitMB=1024
     ports:
       - "8333:8333"   # S3 API
@@ -101,7 +101,7 @@ services:
       retries: 30
 
   s3-init:
-    image: amazon/aws-cli:latest
+    image: amazon/aws-cli:2.42.4
     depends_on:
       s3: { condition: service_healthy }
     environment:
@@ -119,7 +119,8 @@ services:
 
   # Iceberg REST catalog: table metadata lives here, data + metadata files live in S3.
   iceberg-rest:
-    image: apache/iceberg-rest-fixture:latest
+    # Pinned by digest: the :latest build this was tested with matched no version tag that was tried.
+    image: apache/iceberg-rest-fixture@sha256:009f9f6897cc1e8fd6e8133c401c7a3e7c333c71293a621d06a71570ae989c29
     user: "0:0"   # the SQLite catalog file lives on a named volume that is root-owned
     ports:
       - "8181:8181"
@@ -329,7 +330,7 @@ services:
 
   # ------------------------------------------------------------------ Observability / BI
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v3.16.0
     ports:
       - "9095:9090"
     volumes:

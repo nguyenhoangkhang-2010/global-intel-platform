@@ -1,5 +1,8 @@
 # Global Real-time Intelligence Data Platform (GIP)
 
+[![CI](https://github.com/nguyenhoangkhang-2010/global-intel-platform/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nguyenhoangkhang-2010/global-intel-platform/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 A streaming data platform that takes **eleven real public feeds** (weather, air quality, rivers and
 tides, flood warnings, earthquakes, disasters, road disruptions), normalizes them into one schema,
 validates and de-duplicates them, serves them in space and time, raises alerts, keeps everything in a
@@ -35,6 +38,17 @@ tolerance, consistency, replay and cost are **measured**, including where the nu
         ▼
   Grafana (a dashboard per use case) · Prometheus · Airflow (optional orchestration)
 ```
+
+![Flood dashboard: gauges around London by risk score, with official warnings](docs/images/flood-dashboard.png)
+
+<details>
+<summary>More screenshots: platform overview and the Flink jobs</summary>
+
+![Overview dashboard: volume, rejects, anomalies, latency and air quality](docs/images/overview-dashboard.png)
+
+![Flink UI: the four streaming jobs running](docs/images/flink-jobs.png)
+
+</details>
 
 ## Measured, in short
 
