@@ -1,0 +1,85 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "raw.flood_warning",
+  "description": "UK Environment Agency flood warning",
+  "type": "object",
+  "properties": {
+    "_source": {
+      "type": "string"
+    },
+    "floodAreaID": {
+      "type": "string"
+    },
+    "description": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "severity": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "severityLevel": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "riverOrSea": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "county": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "isTidal": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "timeSeverityChanged": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "timeRaised": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "lat": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "lon": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "_ingested_at": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "_source",
+    "floodAreaID",
+    "severityLevel",
+    "lat",
+    "lon"
+  ],
+  "additionalProperties": false
+}

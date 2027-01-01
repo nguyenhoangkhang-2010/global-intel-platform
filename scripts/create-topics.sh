@@ -23,5 +23,8 @@ create clean.observations --config retention.ms=-1 --config compression.type=lz4
 # alerts: one message per alert event, keyed by alert_id (a notifier can de-duplicate on the key).
 create alerts --config retention.ms=-1 --config compression.type=lz4
 
+# dlq.raw: records that broke their topic's contract (schemas/), with the reason. Kept, not processed.
+create dlq.raw --config retention.ms=-1 --config compression.type=lz4
+
 echo "topics:"
 "$KT" --bootstrap-server "$BOOTSTRAP" --list

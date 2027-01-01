@@ -349,6 +349,28 @@ finds more than one file in that partition. They apply to nothing.
 
 What it did on the real lake: see [results.md](results.md#lake-maintenance).
 
+## Data contracts
+
+One JSON Schema per topic in `schemas/` (`ingestion/gip_ingest/contracts.py` uses them).
+
+```powershell
+docker compose run --rm --no-deps schema-init schemas check       # may the files follow what is registered?
+docker compose run --rm --no-deps schema-init schemas register    # check, then register (all or nothing)
+docker compose run --rm --no-deps -e KAFKA_BOOTSTRAP=kafka:9092 ingest schemas validate   # read every topic (~5 min)
+docker compose run --rm --no-deps -e KAFKA_BOOTSTRAP=kafka:9092 ingest schemas validate --limit 1000
+```
+
+**A record lands in `dlq.raw`.** The message holds `topic`, `error` and the `record`; the ingest log
+says `contract broken`. A source changed its format, or the connector did. Nothing replays `dlq.raw`
+automatically: fix the connector or the contract, then backfill the window.
+
+**Changing a contract.** Edit the file, run `check`, then recreate `ingest` (it reads the schemas when
+it starts). Add a field as optional. For a change that is refused (rename, new type), publish it as a
+new field beside the old one, or as a new topic, and move the consumers first.
+
+Limits: Flink does not consult the registry, so `clean.observations` is checked by `validate`, not
+as it is written; and `schema-init` failing does not stop the other services.
+
 ## Replay / rebuild a sink from Kafka
 
 `raw.*` and `clean.observations` have infinite retention, so any sink can be rebuilt from the log:

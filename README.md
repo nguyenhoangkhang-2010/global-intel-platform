@@ -84,6 +84,7 @@ docker compose up -d --build        # ~3 min on first run (pulls images, downloa
 | Grafana dashboard (anonymous viewer, admin/admin to edit) | http://localhost:3001 |
 | Flink UI (jobs, checkpoints, backpressure) | http://localhost:8081 |
 | Kafka UI | http://localhost:8085 |
+| Schema Registry | http://localhost:8086/subjects |
 | Prometheus | http://localhost:9095 |
 | Iceberg REST catalog | http://localhost:8181 |
 | S3 API (SeaweedFS) | http://localhost:8333 (keys in `config/s3.json`) |
@@ -194,6 +195,22 @@ stalled upstream, which the freshness tables show instead of hiding.
 
 The five use-case dashboards are generated, not hand-edited: change `scripts/build_dashboards.py`,
 run it, commit the JSON. CI fails if the files drift from the script.
+
+## Data contracts
+
+Every raw topic and `clean.observations` has a JSON Schema in `schemas/`, closed to unannounced
+fields, and it is enforced in three places:
+
+| Where | What happens |
+|---|---|
+| Producer | a record that breaks its contract goes to `dlq.raw` with the reason, not into the immutable raw log |
+| Schema Registry | `schema-init` registers the files on every start; a change that cannot read the history is refused |
+| CI | the same check of a pull request's schemas against the base branch's |
+
+Renaming or removing a field, changing a type, letting a field take one more type or adding a
+required one is refused; adding an optional field is allowed. The contracts were checked against
+everything on the topics, about 18 million messages with no violation. Messages stay plain JSON, so
+the registry is the catalogue and the gate, not a serializer ([runbook](docs/runbook.md#data-contracts)).
 
 ## Lake maintenance
 
@@ -353,6 +370,7 @@ flink/             Dockerfile (connectors), config.yaml (checkpointing, RocksDB,
                    sql/bench/ (the scale-out benchmark's workloads)
 db/init/           TimescaleDB hypertables, PostGIS geometry trigger, continuous aggregate
 dbt/               analytics layer: staging, intermediate models, flood-risk marts, tests
+schemas/           one JSON Schema per topic: the data contracts
 grafana/           provisioned datasources, the overview dashboard, and the five use-case dashboards
                    (generated: scripts/build_dashboards.py + grafana/dashboardlib.py)
 airflow/           DAGs (dbt refresh, lake maintenance, consistency check, backfill), the code they
@@ -378,6 +396,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request:
 |---|---|
 | Static checks | `docker compose config`, shellcheck, SQL template placeholders (`scripts/check-sql-templates.sh`), dashboard JSON, generated dashboards up to date (`scripts/build_dashboards.py --check`), YAML, the demo's, the scale-out runner's and the cost model's tests (`scripts/tests`), the Airflow override, the DAGs' logic tests |
 | Ingestion unit tests | `pytest` over the connectors' parsing logic (no network, no Kafka) |
+| Data contracts | registers the base branch's schemas in an empty registry and checks that the new ones may follow them; a removed contract fails too |
 | Lake maintenance | builds the `lake-maintenance` image and runs its 71 tests inside it: planning logic, plus compaction, snapshot expiry, orphan removal, the damage check and replay (time travel, windows, filters, one pinned snapshot) on a throwaway Iceberg table |
 | Airflow DAGs | loads the four DAGs in the Airflow image the stack runs (version read from `docker-compose.airflow.yml`) and checks their schedules, parameters and failure callback |
 | Database schema | applies `db/init` twice to an empty TimescaleDB + PostGIS and asserts hypertables, the continuous aggregate, idempotent upserts and the geometry trigger (`scripts/check-db-init.sh`) |
@@ -399,7 +418,7 @@ cd ingestion; pip install -r requirements-dev.txt; python -m pytest -q
 - **Data coverage.** Road disruptions exist for London only, air quality and Open-Meteo river
   discharge are model output, and sources that publish only their latest value leave a permanent gap
   for the time the stack was off.
-- **Not built:** schema registry, data lineage, Superset, Debezium CDC, MQTT ingestion.
+- **Not built:** data lineage, Superset, Debezium CDC, MQTT ingestion.
 
 Everything built, partly built and missing, with the reason, is in [docs/roadmap.md](docs/roadmap.md);
 how to operate it and what went wrong while building it is in [docs/runbook.md](docs/runbook.md).

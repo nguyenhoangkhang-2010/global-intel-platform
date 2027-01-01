@@ -1,0 +1,78 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "raw.eonet",
+  "description": "NASA EONET event geometry or closing record",
+  "type": "object",
+  "properties": {
+    "_source": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string"
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "category": {
+      "type": "string"
+    },
+    "closed": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "date": {
+      "type": "string"
+    },
+    "geometryType": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "lat": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "lon": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "magnitudeValue": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "magnitudeUnit": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "active": {
+      "type": "integer"
+    },
+    "_ingested_at": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "_source",
+    "id",
+    "category",
+    "date",
+    "lat",
+    "lon",
+    "active"
+  ],
+  "additionalProperties": false
+}
