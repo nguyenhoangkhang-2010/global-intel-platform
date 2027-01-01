@@ -364,6 +364,57 @@ services:
     mem_limit: 3g
     restart: unless-stopped
 
+  # ------------------------------------------------------------------ API
+  # Read-only HTTP API over the serving database, with a database role that can do nothing else.
+  api-init:
+    image: timescale/timescaledb-ha:pg16
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      PGHOST: postgres
+      PGUSER: gip
+      PGPASSWORD: ${POSTGRES_PASSWORD:-gip_dev_password}
+      PGDATABASE: gip
+      API_DB_PASSWORD: ${API_DB_PASSWORD:-gip_api_dev_password}
+    volumes:
+      - ./api/init.sql:/init.sql:ro
+    entrypoint: ["/bin/sh", "-c", 'exec psql -X -q -v ON_ERROR_STOP=1 -v password="$$API_DB_PASSWORD" -f /init.sql']
+    restart: "no"
+
+  api:
+    build: ./api
+    depends_on:
+      api-init: { condition: service_completed_successfully }
+    environment:
+      PGHOST: postgres
+      PGUSER: gip_api
+      PGPASSWORD: ${API_DB_PASSWORD:-gip_api_dev_password}
+      PGDATABASE: gip
+    ports:
+      - "127.0.0.1:8000:8000"      # no login: not for a network
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 256m
+    restart: unless-stopped
+
+  # The public face: what is dangerous near a city, for people who do not read dashboards.
+  web:
+    build: ./web
+    depends_on:
+      api: { condition: service_started }
+    ports:
+      - "127.0.0.1:3000:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    mem_limit: 64m
+    restart: unless-stopped
+
   # ------------------------------------------------------------------ Alert notifications
   # Stand-in for Slack / PagerDuty: Grafana's contact point posts here (see alerting/sink).
   alert-sink:

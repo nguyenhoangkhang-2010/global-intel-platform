@@ -134,6 +134,31 @@ jobs:
       - if: failure()
         run: docker compose logs --tail 80 debezium cdc-init
 
+  web:
+    name: Web page
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci --no-audit --no-fund
+        working-directory: web
+      - name: The page's types are those of this commit's API
+        run: |
+          pip install --quiet -r api/requirements.txt
+          (cd api && python -c "import json; from gip_api.app import create_app; print(json.dumps(create_app().openapi()))") > "$RUNNER_TEMP/openapi.json"
+          node web/types.mjs < "$RUNNER_TEMP/openapi.json" | diff - web/src/api-types.ts
+      - run: npm test
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+
   lake-maintenance-tests:
     name: Lake maintenance (Spark + Iceberg)
     runs-on: ubuntu-latest
@@ -200,3 +225,10 @@ jobs:
           DBT_TARGET_PATH: ${{ runner.temp }}/dbt-target
           DBT_LOG_PATH: ${{ runner.temp }}/dbt-logs
         run: dbt build --empty --exclude tag:needs_data
+
+      # The API against the schema and the models that were just built, logged in with its own role.
+      - run: pip install -r api/requirements-dev.txt
+      - name: API tests, every endpoint against the real schema
+        run: |
+          psql -X -q -v ON_ERROR_STOP=1 -v password=ci_api -f api/init.sql
+          cd api && PGUSER=gip_api PGPASSWORD=ci_api python -m pytest -q

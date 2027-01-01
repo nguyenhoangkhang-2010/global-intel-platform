@@ -371,6 +371,46 @@ new field beside the old one, or as a new topic, and move the consumers first.
 Limits: Flink does not consult the registry, so `clean.observations` is checked by `validate`, not
 as it is written; and `schema-init` failing does not stop the other services.
 
+## Web page
+
+Service `web` (http://localhost:3000). nginx serves the built page and passes `/api` on to the API,
+reading only; the API's metrics and documentation are not reachable through it.
+
+```powershell
+cd web; npm install; npm run dev     # http://localhost:5173, uses the API of the running stack
+npm run types                        # after changing the API: refresh src/api-types.ts
+npm test; npm run build
+```
+
+- **"The data service cannot be reached"**: `docker compose ps api`, then the API section below. The
+  page asks again every minute and recovers by itself.
+- **A city has an odd name**: the API knows ids only. Names that the id does not give away are in
+  `NAMES` in `web/src/data.ts`.
+- **River gauges have numbers, not names**: the canonical schema drops the gauges' labels (roadmap,
+  Station names).
+
+## HTTP API
+
+Service `api` (http://localhost:8000/docs), built from `api/`. `api-init` creates its database role
+`gip_api` on every start, also on a database older than the API.
+
+- **503 "the database is not available"** after 3 s: PostgreSQL is down or all 8 connections
+  (`API_POOL_SIZE`) are busy. `/health` stays 200, `/ready` says 503; it recovers by itself.
+- **503 "not built yet"**: dbt has not made the marts; wait for the first refresh.
+- **504**: the query passed the role's 5 s limit (`api/init.sql`). Ask for a shorter window.
+- **Permission denied after adding a table to the API**: grant it in `api/init.sql`. Tables dbt makes
+  are covered by default privileges, which outlive the rebuild every five minutes.
+- **Use 127.0.0.1, not localhost, when timing it on Windows.** `localhost` tries IPv6 first, where
+  nothing listens, and that alone costs about 200 ms.
+- **Metrics**: `gip_api_requests_total` and `gip_api_request_seconds` in Prometheus, by route.
+- **A new field**: add it to the model in `api/gip_api/models.py`; the query follows.
+
+Before putting it on a network it needs a login, a rate limit and TLS, normally from a gateway in front.
+
+```powershell
+docker run --rm --network gip_default --user root --entrypoint sh -v "${PWD}/api:/src:ro" -w /src -e PGHOST=postgres -e PGUSER=gip_api -e PGPASSWORD=gip_api_dev_password -e PGDATABASE=gip gip-api -c "pip install -q pytest httpx; python -m pytest -q -p no:cacheprovider"
+```
+
 ## Change data capture
 
 `docker-compose.cdc.yml` adds Debezium (Kafka Connect, http://localhost:8083, about 600 MB) and
