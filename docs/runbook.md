@@ -371,6 +371,39 @@ new field beside the old one, or as a new topic, and move the consumers first.
 Limits: Flink does not consult the registry, so `clean.observations` is checked by `validate`, not
 as it is written; and `schema-init` failing does not stop the other services.
 
+## Change data capture
+
+`docker-compose.cdc.yml` adds Debezium (Kafka Connect, http://localhost:8083, about 600 MB) and
+publishes the table `monitored_cities` to `cdc.public.monitored_cities`. The table lies over
+`config/cities.yaml`: an active row adds or replaces a city, `active = false` switches one off, no row
+means what the file says.
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.cdc.yml up -d
+docker compose exec postgres psql -U gip -d gip -c "UPDATE monitored_cities SET active = false WHERE id = 'danang'"
+docker compose exec ingest python -m gip_ingest backfill --sources weather,air --city danang --days 30   # a new city has no history
+docker compose logs ingest | Select-String "cities:"
+& "C:\Program Files\Git\bin\bash.exe" scripts/check-cdc.sh      # is every change delivered? (about a minute)
+```
+
+- **PostgreSQL restarts once** on a stack from before this feature: `wal_level=logical` is set in
+  `docker-compose.yml` for good, because PostgreSQL refuses to start at a lower level while a
+  replication slot exists.
+- **Leaving it for good.** An abandoned slot keeps WAL, up to `max_slot_wal_keep_size` (2 GB). Stop
+  `debezium`, then `SELECT pg_drop_replication_slot('gip_cdc')`. How far behind it is:
+  `SELECT active, wal_status, pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots`.
+- **The slot was dropped or ran past the limit.** The connector takes a new snapshot by itself
+  (`snapshot.mode=when_needed`), and the live connector replaces its rows with it, so deletes made in
+  between are noticed. One exception: if the table is empty by then, the snapshot has no event to
+  send and the old rows stay in effect. `TRUNCATE monitored_cities` sends one.
+- **Heartbeats are rows of `cdc_heartbeat`, not `pg_logical_emit_message`.** They let the slot advance
+  while the cities do not change. With logical messages (Debezium 3.4.1) the stored position after a
+  quiet stop is exactly where the next WAL record starts; if that is an INSERT, the connector takes it
+  for the message it has already handled and drops it. Seen once by accident, then 5 of 5 times with
+  0 bytes of WAL in between, never when something else had been written first; with the table, 0 of 5.
+- The connector logs in as `gip_cdc`: replication, reading that one table, writing the heartbeat.
+  The password comes from `CDC_PASSWORD`; the connector's configuration only names the variable.
+
 ## Lineage
 
 Marquez (API http://localhost:5005, UI http://localhost:3002) with `docker-compose.lineage.yml`; about

@@ -28,8 +28,8 @@ def check(topic, records):
     return records
 
 
-def test_every_raw_topic_and_the_clean_topic_have_a_contract():
-    assert set(contracts.load_schemas()) == set(common.TOPICS.values()) | {"clean.observations"}
+def test_every_raw_topic_the_clean_topic_and_the_change_topic_have_a_contract():
+    assert set(contracts.load_schemas()) == set(common.TOPICS.values()) | {"clean.observations", "cdc.public.monitored_cities"}
 
 
 def test_contracts_are_closed_so_that_an_unannounced_field_is_noticed():

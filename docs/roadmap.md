@@ -7,7 +7,7 @@ runs in `docker-compose.yml` today.
 |---|---|---|
 | Ingestion: Kafka | **done** | KRaft single broker, 6 partitions, infinite retention on `raw.*` and `clean.*` |
 | Ingestion: MQTT | not built | Add Mosquitto + an MQTT→Kafka bridge connector for sensor-style sources |
-| Ingestion: Debezium CDC | not built | Natural demo: stream `dq_rejects` or a reference table (`stations`) out of Postgres |
+| Ingestion: Debezium CDC | **done** | `docker-compose.cdc.yml`: the table `monitored_cities` is published to Kafka and the live connector follows it; restart, lost slot and missed deletes tested, regression check in CI ([runbook](runbook.md#change-data-capture)) |
 | Streaming: Flink | **done** | 3 SQL jobs, RocksDB incremental checkpoints on S3, exactly-once barriers |
 | Streaming: Spark Streaming | skipped | one engine chosen on purpose; Flink gives event time + exactly-once state |
 | Storage: S3 + Iceberg | **done** | Iceberg v2 upsert tables via REST catalog (SeaweedFS instead of MinIO, see README) |
@@ -76,4 +76,4 @@ runs in `docker-compose.yml` today.
 2. Done: the cost model and the scale-out benchmark.
 3. Done: Airflow around the maintenance and dbt loops.
 4. Done: data contracts and lineage (OpenLineage). Next: Superset.
-5. MQTT and Debezium if the narrative needs them.
+5. Done: Debezium CDC. MQTT if the narrative needs it.

@@ -32,6 +32,12 @@ def test_the_connectors_match_the_topics_of_the_contracts():
     assert set(g.SOURCES) == contracts
 
 
+def test_the_city_table_reaches_the_connectors_that_poll_by_city():
+    changes = g.topic("cdc.public.monitored_cities")
+    assert JOBS["debezium.monitored_cities"].outputs == {changes}
+    assert {n for n, j in JOBS.items() if changes in j.inputs} == {"ingest.weather", "ingest.air_quality", "ingest.flood"}
+
+
 def test_nothing_reads_a_table_that_nothing_writes():
     assert g.unproduced(list(JOBS.values()), g.dbt_models()) == {}
 

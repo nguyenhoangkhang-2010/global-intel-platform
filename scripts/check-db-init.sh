@@ -22,7 +22,7 @@ for pass in 1 2; do
   echo "ok   init scripts applied (pass $pass)"
 done
 
-for t in observations obs_1h anomalies dq_rejects alerts; do
+for t in observations obs_1h anomalies dq_rejects alerts monitored_cities cdc_heartbeat; do
   [ "$(sql -c "SELECT to_regclass('public.$t') IS NOT NULL")" = "t" ] || fail "table $t missing"
 done
 echo "ok   tables present"
@@ -96,4 +96,16 @@ expected=$'A 3 0 t\nB 3 3 f\nC 2 0 f'
 sql -c "DELETE FROM alerts WHERE alert_id LIKE 'ci|rv|%'" >/dev/null
 sql -c "DELETE FROM observations WHERE obs_id LIKE 'ci|n|%'" >/dev/null
 echo "ok   river_alert_review: isolated alert flagged, corroborated alert and thin evidence not flagged"
+# monitored_cities: what would break the connector is refused, and a change says when it was made.
+city() { sql -c "INSERT INTO monitored_cities (id, name, country, lat, lon) VALUES ('$1', 'CI', '$2', $3, 0)" >/dev/null 2>&1; }
+for bad in "ci_probe VN 91" "ci_probe vn 10" "CI|probe VN 10"; do
+  # shellcheck disable=SC2086
+  if city $bad; then fail "monitored_cities accepted: $bad"; fi
+done
+city ci_probe VN 10 || fail "monitored_cities refused a valid city"
+sql -c "UPDATE monitored_cities SET updated_at = 'epoch', active = false WHERE id = 'ci_probe'" >/dev/null
+[ "$(sql -c "SELECT updated_at > now() - interval '1 hour' FROM monitored_cities WHERE id = 'ci_probe'")" = "t" ] \
+  || fail "monitored_cities.updated_at is not maintained"
+sql -c "DELETE FROM monitored_cities WHERE id = 'ci_probe'" >/dev/null
+echo "ok   monitored_cities: constraints and change time"
 echo "PASS"
