@@ -1,0 +1,59 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "clean.observations",
+  "description": "Canonical observation written by gip-normalize: the contract for every consumer",
+  "type": "object",
+  "properties": {
+    "obs_id": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string"
+    },
+    "domain": {
+      "type": "string"
+    },
+    "station_id": {
+      "type": "string"
+    },
+    "metric": {
+      "type": "string"
+    },
+    "value": {
+      "type": "number"
+    },
+    "unit": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "event_time": {
+      "type": "string"
+    },
+    "lat": {
+      "type": "number"
+    },
+    "lon": {
+      "type": "number"
+    },
+    "ingest_time": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "obs_id",
+    "source",
+    "domain",
+    "station_id",
+    "metric",
+    "value",
+    "event_time",
+    "lat",
+    "lon"
+  ],
+  "additionalProperties": false
+}

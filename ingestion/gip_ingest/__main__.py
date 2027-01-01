@@ -11,7 +11,7 @@ import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Callable, Iterable
 
-from . import disasters, noaa_tides, scheduler, sources, ukea, usgs_water
+from . import contracts, disasters, noaa_tides, scheduler, sources, ukea, usgs_water
 from .common import TOPICS, Http, KafkaOut, load_cities, now_ms
 
 log = logging.getLogger("gip")
@@ -151,7 +151,8 @@ def run_backfill(args: argparse.Namespace) -> None:
         cursor = win_end + dt.timedelta(days=1)
 
     out.flush()
-    log.info("backfill done: %d records in %.1fs (failed=%d)", total, time.time() - started, out.failed)
+    log.info("backfill done: %d records in %.1fs (failed=%d, broke their contract=%d)", total,
+             time.time() - started, out.failed, out.rejected)
     if incomplete:
         # What was fetched is already in Kafka. Re-running is safe (idempotent) and fills the gaps.
         raise SystemExit("backfill INCOMPLETE, re-run to fill the gaps: " + "; ".join(incomplete))
@@ -172,7 +173,16 @@ def main() -> None:
     bf.add_argument("--window-days", type=int, default=30)
     bf.add_argument("--bootstrap", default=os.environ.get("KAFKA_BOOTSTRAP", "localhost:29092"))
 
+    sc = sub.add_parser("schemas", help="data contracts: register, check or validate (see contracts.py)")
+    sc.add_argument("action", choices=["register", "check", "validate"])
+    sc.add_argument("--dir", help="schema directory (default: GIP_SCHEMAS or ./schemas)")
+    sc.add_argument("--url", help="schema registry (default: SCHEMA_REGISTRY_URL)")
+    sc.add_argument("--topic", action="append", default=[], help="only this topic (repeatable)")
+    sc.add_argument("--limit", type=int, default=0, help="validate: only the last N messages per partition")
+
     args = ap.parse_args()
+    if args.cmd == "schemas":
+        raise SystemExit(contracts.run(args.action, args.dir, args.url, args.topic, args.limit))
     run_live() if args.cmd == "live" else run_backfill(args)
 
 

@@ -1,0 +1,86 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "raw.quake",
+  "description": "USGS earthquake event",
+  "type": "object",
+  "properties": {
+    "_source": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string"
+    },
+    "mag": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "place": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "time": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "updated": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "status": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "tsunami": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "sig": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "depth": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "lon": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "lat": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "_ingested_at": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "_source",
+    "id",
+    "mag",
+    "time",
+    "lat",
+    "lon"
+  ],
+  "additionalProperties": false
+}

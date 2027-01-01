@@ -75,6 +75,35 @@ jobs:
       - run: python -m pytest -q
         working-directory: ingestion
 
+  data-contracts:
+    name: Data contracts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2   # HEAD^1 is the base branch of a pull request, the previous tip on a push
+
+      # Register the schemas as they were before this change in an empty registry, then ask it (and the
+      # no-widening rule) whether the new ones may follow. Removing a contract file is refused too.
+      - name: The schemas of this change can follow the previous ones
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/base"
+          if ! git cat-file -e HEAD^1:schemas 2>/dev/null; then
+            echo "no schemas before this change: only checking that these register"
+          else
+            git archive HEAD^1 schemas | tar -x -C "$RUNNER_TEMP/base" --strip-components=1
+            for f in "$RUNNER_TEMP"/base/*.json; do
+              test -f "schemas/$(basename "$f")" || { echo "contract removed: $(basename "$f")"; exit 1; }
+            done
+          fi
+          docker compose up -d --wait schema-registry
+          docker compose build schema-init
+          if ls "$RUNNER_TEMP"/base/*.json >/dev/null 2>&1; then
+            docker compose run --rm --no-deps -v "$RUNNER_TEMP/base:/base:ro" schema-init schemas register --dir /base
+          fi
+          docker compose run --rm --no-deps schema-init schemas register
+
   lake-maintenance-tests:
     name: Lake maintenance (Spark + Iceberg)
     runs-on: ubuntu-latest

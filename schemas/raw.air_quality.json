@@ -1,0 +1,72 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "raw.air_quality",
+  "description": "Open-Meteo air quality (CAMS), one city and time",
+  "type": "object",
+  "properties": {
+    "_source": {
+      "type": "string"
+    },
+    "loc_id": {
+      "type": "string"
+    },
+    "latitude": {
+      "type": "number"
+    },
+    "longitude": {
+      "type": "number"
+    },
+    "time": {
+      "type": "string"
+    },
+    "interval": {
+      "type": "integer"
+    },
+    "pm10": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "pm2_5": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "nitrogen_dioxide": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "ozone": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "us_aqi": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "_ingested_at": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "_source",
+    "loc_id",
+    "latitude",
+    "longitude",
+    "time",
+    "pm10",
+    "pm2_5",
+    "nitrogen_dioxide",
+    "ozone",
+    "us_aqi"
+  ],
+  "additionalProperties": false
+}

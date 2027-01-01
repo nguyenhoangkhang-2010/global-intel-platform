@@ -12,6 +12,8 @@ import httpx
 import yaml
 from confluent_kafka import Producer
 
+from .contracts import DLQ_TOPIC, Contracts
+
 log = logging.getLogger("gip")
 
 TOPICS = {
@@ -118,8 +120,10 @@ class KafkaOut:
         }
         conf.update(extra)
         self._p = Producer(conf)
+        self._contracts = Contracts()
         self.sent = 0
         self.failed = 0
+        self.rejected = 0
 
     def _on_delivery(self, err, msg) -> None:  # noqa: ANN001
         if err is not None:
@@ -127,6 +131,15 @@ class KafkaOut:
             log.error("delivery failed for %s: %s", msg.topic(), err)
 
     def send(self, topic: str, key: str, value: dict, ts_ms: int | None = None) -> None:
+        """A record that breaks the topic's contract goes to the dead-letter topic with the reason."""
+        problem = self._contracts.violation(topic, value)
+        if problem:
+            self.rejected += 1
+            if self.rejected <= 10 or self.rejected % 1000 == 0:
+                log.error("contract broken on %s (%s); sent to %s (%d so far)", topic, problem, DLQ_TOPIC,
+                          self.rejected)
+            value = {"topic": topic, "error": problem, "record": value}
+            topic, ts_ms = DLQ_TOPIC, None
         payload = json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode()
         while True:
             try:

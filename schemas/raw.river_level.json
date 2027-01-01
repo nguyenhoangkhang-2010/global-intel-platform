@@ -1,0 +1,86 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "raw.river_level",
+  "description": "UK Environment Agency river gauge reading",
+  "type": "object",
+  "properties": {
+    "_source": {
+      "type": "string"
+    },
+    "station_ref": {
+      "type": "string"
+    },
+    "label": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "river": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "town": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "lat": {
+      "type": "number"
+    },
+    "lon": {
+      "type": "number"
+    },
+    "dateTime": {
+      "type": "string"
+    },
+    "value": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "unit": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "measure": {
+      "type": "string"
+    },
+    "datum": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "typicalRangeLow": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "typicalRangeHigh": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "_ingested_at": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "_source",
+    "station_ref",
+    "lat",
+    "lon",
+    "dateTime",
+    "value"
+  ],
+  "additionalProperties": false
+}

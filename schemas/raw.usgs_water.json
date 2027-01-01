@@ -1,0 +1,75 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "raw.usgs_water",
+  "description": "USGS stream gauge reading (US customary units)",
+  "type": "object",
+  "properties": {
+    "_source": {
+      "type": "string"
+    },
+    "site_no": {
+      "type": "string"
+    },
+    "site_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "lat": {
+      "type": "number"
+    },
+    "lon": {
+      "type": "number"
+    },
+    "parameter_cd": {
+      "type": "string"
+    },
+    "unit": {
+      "type": "string"
+    },
+    "dateTime": {
+      "type": "string"
+    },
+    "dateTimeUtc": {
+      "type": "string"
+    },
+    "value": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "qualifiers": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "p10": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "p90": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "_ingested_at": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "_source",
+    "site_no",
+    "lat",
+    "lon",
+    "parameter_cd",
+    "dateTimeUtc",
+    "value"
+  ],
+  "additionalProperties": false
+}
