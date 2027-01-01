@@ -200,3 +200,10 @@ jobs:
           DBT_TARGET_PATH: ${{ runner.temp }}/dbt-target
           DBT_LOG_PATH: ${{ runner.temp }}/dbt-logs
         run: dbt build --empty --exclude tag:needs_data
+
+      # The API against the schema and the models that were just built, logged in with its own role.
+      - run: pip install -r api/requirements-dev.txt
+      - name: API tests, every endpoint against the real schema
+        run: |
+          psql -X -q -v ON_ERROR_STOP=1 -v password=ci_api -f api/init.sql
+          cd api && PGUSER=gip_api PGPASSWORD=ci_api python -m pytest -q

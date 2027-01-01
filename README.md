@@ -82,6 +82,7 @@ docker compose up -d --build        # ~3 min on first run (pulls images, downloa
 | What | Where |
 |---|---|
 | Grafana dashboard (anonymous viewer, admin/admin to edit) | http://localhost:3001 |
+| HTTP API (documentation, try it in the browser) | http://localhost:8000/docs |
 | Flink UI (jobs, checkpoints, backpressure) | http://localhost:8081 |
 | Kafka UI | http://localhost:8085 |
 | Schema Registry | http://localhost:8086/subjects |
@@ -172,6 +173,35 @@ itself (pipeline stalled, data-quality reject burst).
 - River alerts are cross-checked against neighbouring gauges (`river_alert_review`): on real data
   67 of 69 had no neighbour agreeing, which is why notifications skip them.
 
+## HTTP API
+
+Read-only, for applications that want the data rather than a dashboard (FastAPI, part of
+`docker compose up`):
+
+```powershell
+curl.exe "http://127.0.0.1:8000/v1/cities/hanoi"
+curl.exe "http://127.0.0.1:8000/v1/stations?near=51.5,-0.12&radius_km=10"
+curl.exe "http://127.0.0.1:8000/v1/flood-risk?min_level=watch"
+```
+
+| Endpoint | Answers |
+|---|---|
+| `/v1/cities`, `/v1/cities/{city}` | air quality and the hazards near each monitored city |
+| `/v1/stations` | gauges, grid cells and warning areas, by kind, source or distance from a point |
+| `/v1/observations`, `/v1/observations/hourly` | readings of a station and metric; hourly means for charts |
+| `/v1/flood-risk` | current risk per gauge around London, and what drives it |
+| `/v1/alerts`, `/v1/sources` | what the streaming rules raised; how fresh each feed is |
+
+- **Measured** on the live stack, 7.7 M rows: 4 to 7 ms at the median for every endpoint but a year of
+  hourly means (109 ms, 711 KB); 305 requests a second with 32 clients, no errors.
+- **Paged by cursor.** Page 21 of a 20,000-row history took 19 ms, the first one 26 ms.
+- **Cannot write.** It logs in with a role that may read what it serves and nothing else, with a 5 s
+  limit per query.
+- **The documentation cannot drift.** The query's columns are taken from the response model, and CI
+  calls every endpoint against the real schema.
+
+No login and no rate limit: it listens on localhost only ([runbook](docs/runbook.md#http-api)).
+
 ## Dashboards
 
 One dashboard per use case, all in Grafana (http://localhost:3001, tag `gip`), all reading the
@@ -252,7 +282,7 @@ python lineage/gip_lineage.py impact --upstream grafana.gip-traffic         # wh
 | Flink jobs | `lineage/gip_lineage.py`: inputs and outputs read from `flink/sql`, runs from the Flink cluster |
 | Connectors, database views, dashboards | `lineage/gip_lineage.py`, read from the files that define them |
 
-CI fails if a job, view or dashboard reads something that nothing writes. Nothing waits for Marquez:
+CI fails if a job, view, dashboard or the API reads something that nothing writes. Nothing waits for Marquez:
 with it stopped, the dbt refresh still succeeds. Lineage is by dataset, not by column
 ([runbook](docs/runbook.md#lineage)).
 
@@ -415,6 +445,7 @@ flink/             Dockerfile (connectors), config.yaml (checkpointing, RocksDB,
 db/init/           TimescaleDB hypertables, PostGIS geometry trigger, continuous aggregate
 dbt/               analytics layer: staging, intermediate models, flood-risk marts, tests
 schemas/           one JSON Schema per topic: the data contracts
+api/               read-only HTTP API (FastAPI), its database role and tests
 cdc/               Debezium connector and its setup; run by docker-compose.cdc.yml
 lineage/           OpenLineage emitter for what has no integration, Marquez settings, tests;
                    run by docker-compose.lineage.yml
@@ -447,7 +478,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request:
 | Change data capture | starts PostgreSQL, Kafka and Debezium and checks that no change is lost across a stop of the connector (`scripts/check-cdc.sh`) |
 | Lake maintenance | builds the `lake-maintenance` image and runs its 71 tests inside it: planning logic, plus compaction, snapshot expiry, orphan removal, the damage check and replay (time travel, windows, filters, one pinned snapshot) on a throwaway Iceberg table |
 | Airflow DAGs | loads the four DAGs in the Airflow image the stack runs (version read from `docker-compose.airflow.yml`) and checks their schedules, parameters and failure callback |
-| Database schema | applies `db/init` twice to an empty TimescaleDB + PostGIS and asserts hypertables, the continuous aggregate, idempotent upserts and the geometry trigger (`scripts/check-db-init.sh`) |
+| Database schema | runs the API's tests, every endpoint against the schema and the dbt models; applies `db/init` twice to an empty TimescaleDB + PostGIS and asserts hypertables, the continuous aggregate, idempotent upserts and the geometry trigger (`scripts/check-db-init.sh`) |
 
 Run the same checks locally:
 
