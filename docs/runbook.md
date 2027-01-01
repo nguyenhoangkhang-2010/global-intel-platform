@@ -371,6 +371,24 @@ new field beside the old one, or as a new topic, and move the consumers first.
 Limits: Flink does not consult the registry, so `clean.observations` is checked by `validate`, not
 as it is written; and `schema-init` failing does not stop the other services.
 
+## Web page
+
+Service `web` (http://localhost:3000). nginx serves the built page and passes `/api` on to the API,
+reading only; the API's metrics and documentation are not reachable through it.
+
+```powershell
+cd web; npm install; npm run dev     # http://localhost:5173, uses the API of the running stack
+npm run types                        # after changing the API: refresh src/api-types.ts
+npm test; npm run build
+```
+
+- **"The data service cannot be reached"**: `docker compose ps api`, then the API section below. The
+  page asks again every minute and recovers by itself.
+- **A city has an odd name**: the API knows ids only. Names that the id does not give away are in
+  `NAMES` in `web/src/data.ts`.
+- **River gauges have numbers, not names**: the canonical schema drops the gauges' labels (roadmap,
+  Station names).
+
 ## HTTP API
 
 Service `api` (http://localhost:8000/docs), built from `api/`. `api-init` creates its database role
