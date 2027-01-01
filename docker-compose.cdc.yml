@@ -1,0 +1,55 @@
+# Change data capture: Debezium publishes the changes of the table `monitored_cities` to Kafka, and the
+# live connector follows them, so a city is added with an INSERT. Opt-in, about 600 MB:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.cdc.yml up -d
+#
+# Combines with the Airflow and lineage files. Without this file the cities are those of
+# config/cities.yaml. Before leaving it for good, drop the replication slot (docs/runbook.md).
+services:
+  # Kafka Connect with Debezium's connectors. Offsets and configuration live in Kafka.
+  debezium:
+    image: quay.io/debezium/connect:3.4.1.Final
+    depends_on:
+      kafka-init: { condition: service_completed_successfully }
+      postgres: { condition: service_healthy }
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: gip-connect
+      CONFIG_STORAGE_TOPIC: _connect.configs
+      OFFSET_STORAGE_TOPIC: _connect.offsets
+      STATUS_STORAGE_TOPIC: _connect.status
+      HEAP_OPTS: -Xms128m -Xmx384m
+      # The connector's configuration names the password, it does not contain it.
+      CONNECT_CONFIG_PROVIDERS: env
+      CONNECT_CONFIG_PROVIDERS_ENV_CLASS: org.apache.kafka.common.config.provider.EnvVarConfigProvider
+      CDC_PASSWORD: ${CDC_PASSWORD:-gip_cdc_dev_password}
+    ports:
+      - "127.0.0.1:8083:8083"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8083/connectors >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    mem_limit: 768m
+    restart: unless-stopped
+
+  cdc-init:
+    image: timescale/timescaledb-ha:pg16     # for psql and curl; already part of the stack
+    depends_on:
+      debezium: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+    environment:
+      PGHOST: postgres
+      PGUSER: gip
+      PGPASSWORD: ${POSTGRES_PASSWORD:-gip_dev_password}
+      PGDATABASE: gip
+      CDC_PASSWORD: ${CDC_PASSWORD:-gip_cdc_dev_password}
+    volumes:
+      - ./cdc:/cdc:ro
+      - ./db/init:/db/init:ro
+    entrypoint: ["/bin/bash", "/cdc/init.sh"]
+    restart: "no"
+
+  ingest:
+    environment:
+      GIP_CITY_CHANGES: cdc.public.monitored_cities

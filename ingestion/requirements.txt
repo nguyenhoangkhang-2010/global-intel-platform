@@ -1,3 +1,4 @@
 confluent-kafka==2.6.1
 httpx==0.28.1
 PyYAML==6.0.2
+fastjsonschema==2.21.1

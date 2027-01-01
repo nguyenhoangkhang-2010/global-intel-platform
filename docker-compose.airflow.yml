@@ -64,6 +64,9 @@ services:
       PYTHONPATH: /opt/airflow/include
       COMPOSE_PROJECT_NAME: gip                              # how gip_exec.py finds the services' containers
       ALERT_SINK_URL: http://alert-sink:8088
+      # Lineage: the OpenLineage provider reports every task when GIP_LINEAGE is set, and is off otherwise.
+      OPENLINEAGE_URL: ${GIP_LINEAGE:+http://marquez:5000}
+      AIRFLOW__OPENLINEAGE__NAMESPACE: gip
       AIRFLOW_CONN_GIP_POSTGRES: postgresql://gip:${POSTGRES_PASSWORD:-gip_dev_password}@postgres:5432/gip
     ports:
       - "127.0.0.1:8090:8080"

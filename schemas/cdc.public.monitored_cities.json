@@ -1,0 +1,134 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "cdc.public.monitored_cities",
+  "description": "Debezium change event of the table monitored_cities: the row before and after, and where it happened",
+  "type": "object",
+  "properties": {
+    "before": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "country": {
+          "type": "string"
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lon": {
+          "type": "number"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "updated_by": {
+          "type": "string"
+        },
+        "updated_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "country",
+        "lat",
+        "lon",
+        "active"
+      ],
+      "additionalProperties": false
+    },
+    "after": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "country": {
+          "type": "string"
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lon": {
+          "type": "number"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "updated_by": {
+          "type": "string"
+        },
+        "updated_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "country",
+        "lat",
+        "lon",
+        "active"
+      ],
+      "additionalProperties": false
+    },
+    "source": {
+      "type": "object"
+    },
+    "transaction": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "op": {
+      "type": "string",
+      "enum": [
+        "c",
+        "u",
+        "d",
+        "r",
+        "t"
+      ]
+    },
+    "ts_ms": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "ts_us": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "ts_ns": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "before",
+    "after",
+    "source",
+    "op"
+  ],
+  "additionalProperties": false
+}

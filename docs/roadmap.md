@@ -7,7 +7,7 @@ runs in `docker-compose.yml` today.
 |---|---|---|
 | Ingestion: Kafka | **done** | KRaft single broker, 6 partitions, infinite retention on `raw.*` and `clean.*` |
 | Ingestion: MQTT | not built | Add Mosquitto + an MQTT→Kafka bridge connector for sensor-style sources |
-| Ingestion: Debezium CDC | not built | Natural demo: stream `dq_rejects` or a reference table (`stations`) out of Postgres |
+| Ingestion: Debezium CDC | **done** | `docker-compose.cdc.yml`: the table `monitored_cities` is published to Kafka and the live connector follows it; restart, lost slot and missed deletes tested, regression check in CI ([runbook](runbook.md#change-data-capture)) |
 | Streaming: Flink | **done** | 3 SQL jobs, RocksDB incremental checkpoints on S3, exactly-once barriers |
 | Streaming: Spark Streaming | skipped | one engine chosen on purpose; Flink gives event time + exactly-once state |
 | Storage: S3 + Iceberg | **done** | Iceberg v2 upsert tables via REST catalog (SeaweedFS instead of MinIO, see README) |
@@ -29,13 +29,15 @@ runs in `docker-compose.yml` today.
 | Alert latency | not measured | fetch-to-alert delay on a live alert (none occurred after catch-up); needs one organic live event or a labelled probe |
 | Sensor faults | partly | uncorroborated river alerts are filtered from notifications, but a plateau/step detector in the stream (with the stale-gauge rule) would stop them at the source |
 | Real notifier | not built | the webhook sink stands in for Slack / PagerDuty / e-mail; only the contact point URL changes |
-| Governance: lineage | not built | OpenLineage emitters for Flink and Airflow, Marquez UI |
+| Governance: lineage | **done, partly** | Marquez with `docker-compose.lineage.yml`: dbt and Airflow through their OpenLineage integrations, Flink jobs, connectors, views and dashboards through `lineage/gip_lineage.py`; `impact` lists what depends on a dataset ([runbook](runbook.md#lineage)) |
+| Lineage: columns and Spark | not built | column-level lineage for the Flink SQL; the OpenLineage Spark listener for lake maintenance and replay; Grafana's alert rules |
 | Visualization: Grafana | **done** | overview + one dashboard per use case (flood, air, traffic, disasters, urban infrastructure), generated from `scripts/build_dashboards.py`; every query run against the live stack by `scripts/check_dashboards.py` |
 | Traffic beyond London | not built | the only open keyless road feed integrated is TfL; the traffic dashboard says so. NYC and Chicago open data were unreachable from the dev machine |
 | Backfill after downtime | not built | nothing was ingested 2026-11-28 ~12:00 to 2026-12-01 04:00 UTC (stack not running). Sources that publish only their latest value (EA, TfL, GDACS) leave a permanent gap; Open-Meteo, USGS and NOAA could be back-filled from their history endpoints on startup |
 | EONET | stalled upstream | its API returned no events from 2026-11-28; the connector is correct and the dashboards show the source as stale. Revisit when it recovers, or replace with NASA FIRMS if reachable |
 | Visualization: Superset | not built | exploration over the Iceberg lake (Trino or DuckDB) |
-| Schema management | not built | Schema Registry + contract tests on `raw.*` and `clean.observations` |
+| Schema management | **done, partly** | one JSON Schema per topic (`schemas/`), Confluent Schema Registry with BACKWARD compatibility plus a no-widening rule, producer-side check with a `dlq.raw` topic, CI gate ([runbook](runbook.md#data-contracts)) |
+| Contracts: in the stream | not built | Flink reads JSON without the registry, so `clean.observations` is validated after the fact; a registry-aware format (Avro) would need new topics for the kept history |
 | Lake maintenance | **done** | `lake-maintenance` service (Spark + Iceberg procedures): compacts small files and folds equality deletes, expires snapshots, removes orphans, every hour; `--verify` proves no row lost. 4,391 live files became 95, metadata 420 MB became 22 MB, a full scan 17x faster ([results](results.md#lake-maintenance)) |
 | Lake partition granularity | not built | `(domain, month)` gives 94 partitions (5 domains over up to 26 months) for ~65 MB of live data, so even compacted files average 0.7 MB. Coarser partitions (domain only, or month only for closed history) would give fewer, larger files |
 | Flink checkpoint retention | not built | `RETAIN_ON_CANCELLATION` keeps every cancelled job's last checkpoint under `s3://lakehouse/flink/checkpoints` (238 objects, 130 MB when measured) and nothing ever deletes them; needs an S3 lifecycle rule or a cleanup that keeps the newest per running job |
@@ -73,5 +75,5 @@ runs in `docker-compose.yml` today.
 1. Replay-from-Iceberg, lake maintenance and the dbt marts are done.
 2. Done: the cost model and the scale-out benchmark.
 3. Done: Airflow around the maintenance and dbt loops.
-4. Lineage (OpenLineage) and Superset.
-5. MQTT and Debezium if the narrative needs them.
+4. Done: data contracts and lineage (OpenLineage). Next: Superset.
+5. Done: Debezium CDC. MQTT if the narrative needs it.

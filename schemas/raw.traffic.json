@@ -1,0 +1,82 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "raw.traffic",
+  "description": "TfL road disruption",
+  "type": "object",
+  "properties": {
+    "_source": {
+      "type": "string"
+    },
+    "id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "category": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "severity": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "location": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "lat": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "lon": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "startDateTime": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "endDateTime": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "lastModifiedTime": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "_ingested_at": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "_source",
+    "id",
+    "severity",
+    "lat",
+    "lon"
+  ],
+  "additionalProperties": false
+}

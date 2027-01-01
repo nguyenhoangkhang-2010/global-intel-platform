@@ -1,0 +1,34 @@
+# Marquez server configuration (docker-compose.lineage.yml). The database is its own, dev only.
+server:
+  applicationConnectors:
+    - type: http
+      port: 5000
+      httpCompliance: RFC7230_LEGACY
+  adminConnectors:
+    - type: http
+      port: 5001
+
+db:
+  driverClass: org.postgresql.Driver
+  url: jdbc:postgresql://marquez-db:5432/marquez
+  user: marquez
+  password: marquez
+
+migrateOnStartup: true
+
+# dbt reports every model every five minutes: without this the run history only grows.
+dbRetention:
+  frequencyMins: 60
+  numberOfRowsPerBatch: 1000
+  retentionDays: 7
+
+graphql:
+  enabled: false
+
+search:
+  enabled: false
+
+logging:
+  level: WARN
+  appenders:
+    - type: console

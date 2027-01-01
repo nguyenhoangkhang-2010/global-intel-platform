@@ -25,8 +25,18 @@ jobs:
       - name: The Airflow override is valid on top of it
         run: docker compose -f docker-compose.yml -f docker-compose.airflow.yml config -q
 
+      - name: The lineage override is valid, alone and together with Airflow
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.lineage.yml config -q
+          GIP_LINEAGE=1 docker compose -f docker-compose.yml -f docker-compose.airflow.yml -f docker-compose.lineage.yml config -q
+
+      - name: The change data capture override is valid, alone and with the others
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.cdc.yml config -q
+          docker compose -f docker-compose.yml -f docker-compose.airflow.yml -f docker-compose.lineage.yml -f docker-compose.cdc.yml config -q
+
       - name: Shell scripts pass shellcheck
-        run: shellcheck -x scripts/*.sh flink/submit.sh lake-maintenance/entrypoint.sh
+        run: shellcheck -x scripts/*.sh flink/submit.sh lake-maintenance/entrypoint.sh dbt/run.sh cdc/init.sh
 
       - name: Every SQL template placeholder has a substitution
         run: bash scripts/check-sql-templates.sh
@@ -35,6 +45,11 @@ jobs:
         run: |
           pip install --quiet pytest
           python -m pytest -q -p no:cacheprovider scripts/tests
+
+      - name: Lineage resolves, and no dashboard, view or job reads what nothing writes
+        run: |
+          python -m pytest -q -p no:cacheprovider lineage/tests
+          python lineage/gip_lineage.py graph
 
       - name: Airflow DAG logic and the docker exec wrapper (no Airflow needed)
         run: python -m pytest -q -p no:cacheprovider airflow/tests/test_gip_logic.py airflow/tests/test_gip_exec.py
@@ -74,6 +89,50 @@ jobs:
       - run: pip install -r ingestion/requirements-dev.txt
       - run: python -m pytest -q
         working-directory: ingestion
+
+  data-contracts:
+    name: Data contracts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2   # HEAD^1 is the base branch of a pull request, the previous tip on a push
+
+      # Register the schemas as they were before this change in an empty registry, then ask it (and the
+      # no-widening rule) whether the new ones may follow. Removing a contract file is refused too.
+      - name: The schemas of this change can follow the previous ones
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/base"
+          if ! git cat-file -e HEAD^1:schemas 2>/dev/null; then
+            echo "no schemas before this change: only checking that these register"
+          else
+            git archive HEAD^1 schemas | tar -x -C "$RUNNER_TEMP/base" --strip-components=1
+            for f in "$RUNNER_TEMP"/base/*.json; do
+              test -f "schemas/$(basename "$f")" || { echo "contract removed: $(basename "$f")"; exit 1; }
+            done
+          fi
+          docker compose up -d --wait schema-registry
+          docker compose build schema-init
+          if ls "$RUNNER_TEMP"/base/*.json >/dev/null 2>&1; then
+            docker compose run --rm --no-deps -v "$RUNNER_TEMP/base:/base:ro" schema-init schemas register --dir /base
+          fi
+          docker compose run --rm --no-deps schema-init schemas register
+
+  change-data-capture:
+    name: Change data capture
+    runs-on: ubuntu-latest
+    env:
+      COMPOSE_FILE: docker-compose.yml:docker-compose.cdc.yml
+    steps:
+      - uses: actions/checkout@v4
+      - name: Changes reach Kafka, also those made while the connector is down
+        run: |
+          docker compose up -d --wait debezium
+          docker compose up --no-deps --exit-code-from cdc-init cdc-init
+          bash scripts/check-cdc.sh
+      - if: failure()
+        run: docker compose logs --tail 80 debezium cdc-init
 
   lake-maintenance-tests:
     name: Lake maintenance (Spark + Iceberg)

@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "raw.flood",
+  "description": "Open-Meteo river discharge (GloFAS), one city and day",
+  "type": "object",
+  "properties": {
+    "_source": {
+      "type": "string"
+    },
+    "loc_id": {
+      "type": "string"
+    },
+    "latitude": {
+      "type": "number"
+    },
+    "longitude": {
+      "type": "number"
+    },
+    "time": {
+      "type": "string"
+    },
+    "interval": {
+      "type": "integer"
+    },
+    "river_discharge": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "_ingested_at": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "_source",
+    "loc_id",
+    "latitude",
+    "longitude",
+    "time",
+    "river_discharge"
+  ],
+  "additionalProperties": false
+}

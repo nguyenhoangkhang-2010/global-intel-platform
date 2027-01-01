@@ -1,0 +1,72 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "raw.weather",
+  "description": "Open-Meteo forecast and archive, one city and time",
+  "type": "object",
+  "properties": {
+    "_source": {
+      "type": "string"
+    },
+    "loc_id": {
+      "type": "string"
+    },
+    "latitude": {
+      "type": "number"
+    },
+    "longitude": {
+      "type": "number"
+    },
+    "time": {
+      "type": "string"
+    },
+    "interval": {
+      "type": "integer"
+    },
+    "temperature_2m": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "relative_humidity_2m": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "precipitation": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "wind_speed_10m": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "surface_pressure": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "_ingested_at": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "_source",
+    "loc_id",
+    "latitude",
+    "longitude",
+    "time",
+    "temperature_2m",
+    "relative_humidity_2m",
+    "precipitation",
+    "wind_speed_10m",
+    "surface_pressure"
+  ],
+  "additionalProperties": false
+}

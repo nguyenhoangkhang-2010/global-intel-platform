@@ -64,6 +64,7 @@ services:
     environment:
       KAFKA_CLUSTERS_0_NAME: gip
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+      KAFKA_CLUSTERS_0_SCHEMAREGISTRY: http://schema-registry:8081
 
   ingest:
     build: ./ingestion
@@ -76,10 +77,49 @@ services:
       GIP_USGS_CONFIG: /app/config/us_gauges.yaml
       GIP_TIDE_CONFIG: /app/config/tide_gauges.yaml
       GIP_UKEA_SCOPE: ${GIP_UKEA_SCOPE:-}
+      GIP_SCHEMAS: /app/schemas
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
     volumes:
       - ./config:/app/config:ro
+      - ./schemas:/app/schemas:ro
     command: ["live"]
     restart: unless-stopped
+
+  # ------------------------------------------------------------------ Data contracts
+  # One JSON Schema per topic (schemas/). The registry keeps their versions (in Kafka) and refuses a
+  # change that cannot read the history; `schema-init` registers them on every start and exits non-zero
+  # if one would break. Messages on the topics stay plain JSON: see ingestion/gip_ingest/contracts.py.
+  schema-registry:
+    image: confluentinc/cp-schema-registry:7.9.0
+    depends_on:
+      kafka: { condition: service_healthy }
+    ports:
+      - "8086:8081"
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: schema-registry
+      SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: PLAINTEXT://kafka:9092
+      SCHEMA_REGISTRY_KAFKASTORE_TOPIC_REPLICATION_FACTOR: 1
+      SCHEMA_REGISTRY_HEAP_OPTS: -Xmx256m
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8081/subjects >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  schema-init:
+    build: ./ingestion
+    depends_on:
+      schema-registry: { condition: service_healthy }
+    environment:
+      GIP_SCHEMAS: /app/schemas
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
+    volumes:
+      - ./schemas:/app/schemas:ro
+    command: ["schemas", "register"]
+    restart: "no"
 
   # ------------------------------------------------------------------ Storage
   # S3-compatible object store. The brief suggests MinIO, but MinIO's community images are no
@@ -145,6 +185,10 @@ services:
 
   postgres:
     image: timescale/timescaledb-ha:pg16
+    # Logical decoding is for docker-compose.cdc.yml, but is set here for good: PostgreSQL refuses to
+    # start at a lower level while a replication slot exists, so the stack must come up with or without
+    # that file. The limit keeps a slot nobody reads from filling the disk with WAL.
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_slot_wal_keep_size=2GB"]
     ports:
       - "5432:5432"
     environment:
@@ -291,7 +335,7 @@ services:
       - |
         while true; do
           echo "$$(date -u +%FT%TZ) refreshing marts"
-          dbt run 2>&1 | tail -n 3
+          sh /dbt/run.sh 2>&1 | tail -n 3
           sleep "$$DBT_REFRESH_SECONDS"
         done
     restart: unless-stopped

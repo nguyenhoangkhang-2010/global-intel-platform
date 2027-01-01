@@ -1,0 +1,119 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "raw.gdacs",
+  "description": "GDACS disaster event update",
+  "type": "object",
+  "properties": {
+    "_source": {
+      "type": "string"
+    },
+    "eventtype": {
+      "type": "string"
+    },
+    "eventid": {
+      "type": "integer"
+    },
+    "episodeid": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "alertlevel": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "alertscore": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "iscurrent": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "country": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "iso3": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "fromdate": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "todate": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "datemodified": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "severity": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "severitytext": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "severityunit": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "lat": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "lon": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "_ingested_at": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "_source",
+    "eventtype",
+    "eventid",
+    "alertlevel",
+    "lat",
+    "lon"
+  ],
+  "additionalProperties": false
+}
