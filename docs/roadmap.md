@@ -36,6 +36,7 @@ runs in `docker-compose.yml` today.
 | Backfill after downtime | not built | nothing was ingested 2026-11-28 ~12:00 to 2026-12-01 04:00 UTC (stack not running). Sources that publish only their latest value (EA, TfL, GDACS) leave a permanent gap; Open-Meteo, USGS and NOAA could be back-filled from their history endpoints on startup |
 | EONET | stalled upstream | its API returned no events from 2026-11-28; the connector is correct and the dashboards show the source as stale. Revisit when it recovers, or replace with NASA FIRMS if reachable |
 | HTTP API | **done** | `api/`: read-only FastAPI over the serving database, own database role, cursor paging, Prometheus metrics, every endpoint tested against the real schema in CI ([runbook](runbook.md#http-api)) |
+| Web page | **done** | `web/`: React and TypeScript on the API, chart of cities and alerts, city detail with 14 days of history, river gauges; types checked against the API in CI ([runbook](runbook.md#web-page)) |
 | API: public shape | not built | login, rate limit and TLS (a gateway); pushing new alerts to clients instead of polling |
 | Visualization: Superset | not built | exploration over the Iceberg lake (Trino or DuckDB) |
 | Schema management | **done, partly** | one JSON Schema per topic (`schemas/`), Confluent Schema Registry with BACKWARD compatibility plus a no-widening rule, producer-side check with a `dlq.raw` topic, CI gate ([runbook](runbook.md#data-contracts)) |

@@ -361,7 +361,7 @@ def step_lake(record: dict, when: datetime) -> None:
 
 def step_links() -> None:
     heading(6, "Where to look", "The same data, live.")
-    for name, url in (("Flood dashboard", "http://localhost:3001/d/gip-flood"),
+    for name, url in (("Web page", "http://localhost:3000"), ("Flood dashboard", "http://localhost:3001/d/gip-flood"),
                       ("Platform overview", "http://localhost:3001/d/gip-overview"),
                       ("Flink jobs and checkpoints", FLINK_URL), ("Kafka topics", "http://localhost:8085")):
         print(f"  {name:28} {url}")

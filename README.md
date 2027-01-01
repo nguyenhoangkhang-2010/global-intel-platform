@@ -41,6 +41,8 @@ tolerance, consistency, replay and cost are **measured**, including where the nu
 
 ![Flood dashboard: gauges around London by risk score, with official warnings](docs/images/flood-dashboard.png)
 
+![Web page: a chart of the monitored cities with their air quality index and the alerts of the week](docs/images/web.png)
+
 <details>
 <summary>More screenshots: platform overview and the Flink jobs</summary>
 
@@ -82,6 +84,7 @@ docker compose up -d --build        # ~3 min on first run (pulls images, downloa
 | What | Where |
 |---|---|
 | Grafana dashboard (anonymous viewer, admin/admin to edit) | http://localhost:3001 |
+| **Web page**: what is dangerous near a city now | http://localhost:3000 |
 | HTTP API (documentation, try it in the browser) | http://localhost:8000/docs |
 | Flink UI (jobs, checkpoints, backpressure) | http://localhost:8081 |
 | Kafka UI | http://localhost:8085 |
@@ -172,6 +175,16 @@ itself (pipeline stalled, data-quality reject burst).
   9 million observations (8,969,611 messages).
 - River alerts are cross-checked against neighbouring gauges (`river_alert_review`): on real data
   67 of 69 had no neighbour agreeing, which is why notifications skip them.
+
+## Web page
+
+For people who do not read dashboards: http://localhost:3000, part of `docker compose up`. Pick a city
+and read in plain words what is near it. It is drawn like a nautical chart, with the air quality index
+where a chart has depths and magenta kept for alerts; rivers stand as the gauge boards they are.
+
+React and TypeScript on the [HTTP API](#http-api), served by nginx, no map tiles and no outside
+requests. Hours without data are drawn as gaps. When the API is away the last data stays, with its
+time. The types come from the API's own description, and CI fails when the two differ.
 
 ## HTTP API
 
@@ -445,6 +458,7 @@ flink/             Dockerfile (connectors), config.yaml (checkpointing, RocksDB,
 db/init/           TimescaleDB hypertables, PostGIS geometry trigger, continuous aggregate
 dbt/               analytics layer: staging, intermediate models, flood-risk marts, tests
 schemas/           one JSON Schema per topic: the data contracts
+web/               the web page (React, TypeScript) and the nginx that serves it
 api/               read-only HTTP API (FastAPI), its database role and tests
 cdc/               Debezium connector and its setup; run by docker-compose.cdc.yml
 lineage/           OpenLineage emitter for what has no integration, Marquez settings, tests;
@@ -476,6 +490,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request:
 | Ingestion unit tests | `pytest` over the connectors' parsing logic (no network, no Kafka) |
 | Data contracts | registers the base branch's schemas in an empty registry and checks that the new ones may follow them; a removed contract fails too |
 | Change data capture | starts PostgreSQL, Kafka and Debezium and checks that no change is lost across a stop of the connector (`scripts/check-cdc.sh`) |
+| Web page | its types against this commit's API, its tests, the build |
 | Lake maintenance | builds the `lake-maintenance` image and runs its 71 tests inside it: planning logic, plus compaction, snapshot expiry, orphan removal, the damage check and replay (time travel, windows, filters, one pinned snapshot) on a throwaway Iceberg table |
 | Airflow DAGs | loads the four DAGs in the Airflow image the stack runs (version read from `docker-compose.airflow.yml`) and checks their schedules, parameters and failure callback |
 | Database schema | runs the API's tests, every endpoint against the schema and the dbt models; applies `db/init` twice to an empty TimescaleDB + PostGIS and asserts hypertables, the continuous aggregate, idempotent upserts and the geometry trigger (`scripts/check-db-init.sh`) |
