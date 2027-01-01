@@ -1,39 +1,65 @@
 # Global Real-time Intelligence Data Platform (GIP)
 
-A distributed streaming data platform that ingests **real public data** (weather, air quality,
-river flooding, earthquakes, road disruptions) from five heterogeneous sources, normalizes it,
-validates it, de-duplicates it, serves it spatially and temporally, and can **replay history**
-through the same pipeline.
+A streaming data platform that takes **eleven real public feeds** (weather, air quality, rivers and
+tides, flood warnings, earthquakes, disasters, road disruptions), normalizes them into one schema,
+validates and de-duplicates them, serves them in space and time, raises alerts, keeps everything in a
+lakehouse and can **replay history** from it. It runs on one machine with Docker Compose.
 
-It is built to demonstrate data-engineering skills at the distributed-systems level, not just ETL:
-throughput, latency, fault tolerance, consistency, replayability and data quality are each
-**measured** (see [docs/results.md](docs/results.md)), not claimed.
+The goal is to show data engineering at the distributed-systems level: throughput, latency, fault
+tolerance, consistency, replay and cost are **measured**, including where the numbers are weak.
 
 ```
- Open-Meteo (weather, air, flood)  ─┐
- USGS earthquakes (GeoJSON)        ─┼─►  Python connectors ─► Kafka raw.* (infinite retention = system of record)
- TfL road disruptions (nested JSON)─┘                              │
-                                                                   ▼
-                                       ┌──────────── Flink job 1: gip-normalize ─────────────┐
-                                       │ 5 dialects → 1 canonical long schema, unit/time     │
-                                       │ normalization, data-quality rules, keyed dedup      │
-                                       └──────────────┬──────────────────────┬───────────────┘
-                                                      ▼                      ▼
-                                          Kafka clean.observations     PostgreSQL dq_rejects
-                                                      │
-                         ┌────────────────────────────┼─────────────────────────────┐
-                         ▼                            ▼                             ▼
-                Flink job 2: gip-serve        Flink job 3: gip-lake          (any new consumer,
-                upsert → TimescaleDB+PostGIS  Iceberg v2 on S3 (REST catalog) e.g. model eval)
-                1h windows, z-score anomalies
-                         │
-                         ▼
-        Grafana (maps, time series, DQ, pipeline health) · Prometheus (Flink metrics)
+ Open-Meteo, USGS, NOAA, UK Environment Agency, TfL, GDACS, NASA EONET
+                               │  Python connectors: live pollers + historical backfill
+                               ▼
+              Kafka raw.*  (one topic per feed, kept forever = system of record)
+                               │
+                               ▼
+              Flink gip-normalize   one canonical schema, units and time, data-quality
+                │              │    rules, keyed de-duplication
+                │              └──► PostgreSQL dq_rejects (every rejected record, with the reason)
+                ▼
+              Kafka clean.observations
+        ┌───────────────┼──────────────────────────────┐
+        ▼               ▼                              ▼
+  Flink gip-serve   Flink gip-lake               Flink gip-alerts
+  TimescaleDB +     Apache Iceberg on S3         eight threshold rules
+  PostGIS           (REST catalog)                     │
+        │               │                              ▼
+        │               ├─ Spark: compaction,     PostgreSQL alerts + Kafka alerts
+        │               │  expiry, replay with         │
+        ▼               │  time travel                 ▼
+  dbt flood-risk        ▼                         Grafana alert rules ──► webhook
+  and exposure marts   replay.* topics
+        │
+        ▼
+  Grafana (a dashboard per use case) · Prometheus · Airflow (optional orchestration)
 ```
+
+## Measured, in short
+
+One machine (Docker VM with 12 GB, one Kafka broker, one TaskManager), real data. Method, tables and
+limits for every line are in [docs/results.md](docs/results.md).
+
+| | Result |
+|---|---|
+| Latency, source response to row in TimescaleDB | 0.48 s median (live weather, idle pipeline) |
+| Serving throughput | about 10,000 observations/s sustained into TimescaleDB, the bottleneck |
+| Lake throughput | 120,000 observations/s peak into Iceberg |
+| TaskManager killed mid-stream | jobs running again in 14.1 s, nothing lost or duplicated |
+| PostgreSQL against the lake | 7,679,348 distinct observations, equal in all five domains |
+| Lake maintenance | full scan 17x faster, metadata 420 MB to 22 MB, no row lost |
+| Replay from the lake | 6.67 M observations in 230 s, identical checksum on read-back |
+| Scale-out (de-duplication job) | 1.8x on 2 workers, 2.3x on 3 |
+| Cost model | about 411 CPU-s per million observations; $271/month compute floor |
+
+Not solved: a hard stop of the Docker engine has cost the single Kafka broker the end of its log, the
+window workload does not scale and I do not know why, and there is no high availability anywhere.
 
 ## Quick start
 
-Requirements: Docker Desktop (≥ 10 GB memory for the VM), PowerShell 5.1+ for the helper scripts.
+Requirements: Docker Desktop (≥ 10 GB memory for the VM), PowerShell 5.1+ for the helper scripts,
+Python 3.10+ for the demo.
 
 ```powershell
 docker compose up -d --build        # ~3 min on first run (pulls images, downloads connector jars)
@@ -81,11 +107,15 @@ stack whose jobs are already running as it is.
 Everything the demo claims can be re-run:
 
 ```powershell
-./scripts/verify-consistency.ps1        # Postgres vs Iceberg: identical rows, no duplicate keys
+./scripts/verify-consistency.ps1        # Postgres vs Iceberg row counts and duplicate keys (see below)
 ./scripts/chaos-kill-taskmanager.ps1    # SIGKILL a TaskManager mid-stream, measure recovery
 ./scripts/lake.ps1 lake_stats           # Flink batch SQL over the Iceberg lake
 docker compose run --rm --no-deps lake-maintenance report   # lake file counts and metadata size
 ```
+
+`verify-consistency.ps1` counts rows, so today it reports a mismatch for `hazard`, where the two
+stores key a revised event differently. The Airflow `consistency_check` compares distinct
+observations, which is the comparison that holds ([roadmap](docs/roadmap.md)).
 
 ## Analytics layer (dbt)
 
@@ -267,7 +297,6 @@ Docker socket mounted); details and limits in [docs/runbook.md](docs/runbook.md#
 | TfL road disruptions | nested JSON, ordinal severity as strings, ISO time with `Z`, full snapshot each poll |
 | UK Environment Agency river levels | **real gauges**, 15-min readings, JSON-LD (one-element lists collapse to objects), several measures per station on different datums (mAOD, mASD, downstream), some measures publish nothing, value sometimes a list |
 | UK Environment Agency flood warnings | official warnings, severity scale runs backwards (1 = severe), position needs a second lookup per flood area |
-
 | USGS stream gauges (NWIS) | **real gauges**, ft3/s and ft in US customary units, local-time stamps with a UTC offset, `-999999` marks a gap, daily percentile statistics from a second service |
 | NOAA CO-OPS tide gauges | **real sensors**, 6-minute water level, numbers sent as JSON *strings*, stamps already in GMT, tidal range from a metadata API |
 | GDACS (UN / European Commission) | official disaster alert levels (Green, Orange, Red) for earthquakes, cyclones, floods, volcanoes, droughts and wildfires; slow and unreliable (timeouts, HTTP 400, empty bodies), 100 events per page, the severity unit changes with the event type, `iscurrent` is a string |
@@ -277,7 +306,7 @@ Note: air quality and Open-Meteo river discharge are **model analyses** (CAMS / 
 city coordinates, not ground sensors. The Environment Agency gauges are real measurements; they
 cover 10 London-area rivers (126 gauges) by default and all of England with `GIP_UKEA_SCOPE=all`.
 Data © Open-Meteo (CC BY 4.0), USGS (public domain), Transport for London and Environment Agency
-(Open Government Licence v3.0).
+(Open Government Licence v3.0), NOAA (public domain), GDACS and NASA EONET.
 
 ## Design decisions worth reading
 
@@ -285,7 +314,7 @@ Data © Open-Meteo (CC BY 4.0), USGS (public domain), Transport for London and E
   never expire, so history can be re-processed with new logic. Bugs in normalization are fixed by
   replaying, not by repairing data.
 - **Canonical long schema** `(source, domain, station_id, lat, lon, metric, value, unit, event_time)`
-  makes five very different feeds queryable together; PostGIS adds the spatial dimension.
+  makes very different feeds queryable together; PostGIS adds the spatial dimension.
 - **Water levels share a common scale.** Every gauge measures against its own datum (Sacramento
   reads 31.6 m, the Potomac 1.2 m), so raw levels cannot be compared and no single global datum
   exists (the UK uses mAOD, the US NAVD88). Each reading is therefore also emitted as a unit-free
@@ -347,14 +376,24 @@ docker run --rm -v "${PWD}:/mnt:ro" -w /mnt koalaman/shellcheck:stable -x script
 cd ingestion; pip install -r requirements-dev.txt; python -m pytest -q
 ```
 
-## Status and roadmap
+## Limits and roadmap
 
-Done and verified end-to-end: ingestion, three Flink SQL jobs, TimescaleDB/PostGIS serving, Iceberg
-lake, Grafana, Prometheus metrics, chaos + consistency scripts.
+- **One of everything.** One broker, one TaskManager, one PostgreSQL, no replication: this
+  demonstrates recovery and idempotency, not availability.
+- **Development security.** Fixed passwords and keys in the compose files, no TLS, and the optional
+  Airflow runs without a login and with the Docker socket mounted. Do not expose it to a network.
+- **Data coverage.** Road disruptions exist for London only, air quality and Open-Meteo river
+  discharge are model output, and sources that publish only their latest value leave a permanent gap
+  for the time the stack was off.
+- **Not built:** schema registry, data lineage, Superset, Debezium CDC, MQTT ingestion.
 
-Not built yet (the original brief lists them; they are honest next steps, see
-[docs/roadmap.md](docs/roadmap.md)): data lineage, Superset, Debezium CDC, MQTT ingestion, schema registry.
+Everything built, partly built and missing, with the reason, is in [docs/roadmap.md](docs/roadmap.md);
+how to operate it and what went wrong while building it is in [docs/runbook.md](docs/runbook.md).
 
-Deviation from the brief: MinIO's community images can no longer be pulled (Docker Hub and Quay both
-denied access), so the S3-compatible store is SeaweedFS. All components speak plain S3, so swapping
-it back is a configuration change.
+Deviation from the original brief: MinIO's community images can no longer be pulled (Docker Hub and
+Quay both denied access), so the S3-compatible store is SeaweedFS. All components speak plain S3, so
+swapping it back is a configuration change.
+
+## License
+
+[MIT](LICENSE)
