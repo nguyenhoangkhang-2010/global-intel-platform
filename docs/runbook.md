@@ -371,6 +371,33 @@ new field beside the old one, or as a new topic, and move the consumers first.
 Limits: Flink does not consult the registry, so `clean.observations` is checked by `validate`, not
 as it is written; and `schema-init` failing does not stop the other services.
 
+## Lineage
+
+Marquez (API http://localhost:5005, UI http://localhost:3002) with `docker-compose.lineage.yml`; about
+560 MB measured, limited to 1.5 GB. With Airflow, its tasks report too:
+
+```powershell
+$env:GIP_LINEAGE = "1"
+docker compose -f docker-compose.yml -f docker-compose.airflow.yml -f docker-compose.lineage.yml up -d
+python lineage/gip_lineage.py graph                    # what the files define, no services needed
+docker compose -f docker-compose.yml -f docker-compose.lineage.yml logs lineage   # what was sent
+```
+
+- **Open a dataset in the UI** from the Datasets page: pick its namespace (`kafka://kafka:9092`,
+  `postgres://postgres:5432`, `s3://lakehouse`). Jobs are in `gip`. Full-text search is off (it needs
+  OpenSearch).
+- **Lineage must not hold up data.** Left to itself, `dbt-ol` retried each event for 32 to 39 s while
+  the server was away, and a run has 30 of them, which would have failed every refresh. `dbt/run.sh`
+  asks the server first and runs plain `dbt` if it does not answer. With Marquez stopped the
+  `dbt_refresh` DAG succeeded in 24 s.
+- **A Flink job's run ends when Flink says so.** After a JobManager restart the old jobs are unknown
+  to the cluster; their runs are closed as aborted at the next poll (30 s).
+- **A new connector** needs a line in `SOURCES` (`lineage/gip_lineage.py`); a test fails until it has one.
+- **A renamed job or dashboard** stays in Marquez under its old name until the 7-day retention removes it.
+
+Limits: no column-level lineage for Flink; the lake maintenance and replay show as Airflow tasks
+without their tables; Grafana's alert rules are not in the graph.
+
 ## Replay / rebuild a sink from Kafka
 
 `raw.*` and `clean.observations` have infinite retention, so any sink can be rebuilt from the log:

@@ -2,3 +2,5 @@
 # mentions a release candidate pip is allowed to (and did) install a beta (1.13.0b1).
 dbt-core==1.12.7
 dbt-postgres==1.11.0
+# Lineage: provides dbt-ol, used by run.sh when a lineage server is configured.
+openlineage-dbt==1.56.0

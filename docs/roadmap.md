@@ -29,7 +29,8 @@ runs in `docker-compose.yml` today.
 | Alert latency | not measured | fetch-to-alert delay on a live alert (none occurred after catch-up); needs one organic live event or a labelled probe |
 | Sensor faults | partly | uncorroborated river alerts are filtered from notifications, but a plateau/step detector in the stream (with the stale-gauge rule) would stop them at the source |
 | Real notifier | not built | the webhook sink stands in for Slack / PagerDuty / e-mail; only the contact point URL changes |
-| Governance: lineage | not built | OpenLineage emitters for Flink and Airflow, Marquez UI |
+| Governance: lineage | **done, partly** | Marquez with `docker-compose.lineage.yml`: dbt and Airflow through their OpenLineage integrations, Flink jobs, connectors, views and dashboards through `lineage/gip_lineage.py`; `impact` lists what depends on a dataset ([runbook](runbook.md#lineage)) |
+| Lineage: columns and Spark | not built | column-level lineage for the Flink SQL; the OpenLineage Spark listener for lake maintenance and replay; Grafana's alert rules |
 | Visualization: Grafana | **done** | overview + one dashboard per use case (flood, air, traffic, disasters, urban infrastructure), generated from `scripts/build_dashboards.py`; every query run against the live stack by `scripts/check_dashboards.py` |
 | Traffic beyond London | not built | the only open keyless road feed integrated is TfL; the traffic dashboard says so. NYC and Chicago open data were unreachable from the dev machine |
 | Backfill after downtime | not built | nothing was ingested 2026-11-28 ~12:00 to 2026-12-01 04:00 UTC (stack not running). Sources that publish only their latest value (EA, TfL, GDACS) leave a permanent gap; Open-Meteo, USGS and NOAA could be back-filled from their history endpoints on startup |
@@ -74,5 +75,5 @@ runs in `docker-compose.yml` today.
 1. Replay-from-Iceberg, lake maintenance and the dbt marts are done.
 2. Done: the cost model and the scale-out benchmark.
 3. Done: Airflow around the maintenance and dbt loops.
-4. Lineage (OpenLineage) and Superset.
+4. Done: data contracts and lineage (OpenLineage). Next: Superset.
 5. MQTT and Debezium if the narrative needs them.

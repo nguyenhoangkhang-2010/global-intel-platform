@@ -212,6 +212,29 @@ required one is refused; adding an optional field is allowed. The contracts were
 everything on the topics, about 18 million messages with no violation. Messages stay plain JSON, so
 the registry is the catalogue and the gate, not a serializer ([runbook](docs/runbook.md#data-contracts)).
 
+## Lineage
+
+Which dashboards break if a river feed changes? An optional compose file adds Marquez, where
+everything reports through OpenLineage: public API, topic, Flink job, table, dbt model, dashboard.
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.lineage.yml up -d    # UI: http://localhost:3002
+python lineage/gip_lineage.py impact raw.river_level                        # what depends on it
+python lineage/gip_lineage.py impact --upstream grafana.gip-traffic         # what it depends on
+```
+
+![Lineage in Marquez: from the public feeds on the left to the dashboards on the right](docs/images/lineage.png)
+
+| Part | Reported by |
+|---|---|
+| dbt models, Airflow tasks | their own OpenLineage integrations, with a run each time |
+| Flink jobs | `lineage/gip_lineage.py`: inputs and outputs read from `flink/sql`, runs from the Flink cluster |
+| Connectors, database views, dashboards | `lineage/gip_lineage.py`, read from the files that define them |
+
+CI fails if a job, view or dashboard reads something that nothing writes. Nothing waits for Marquez:
+with it stopped, the dbt refresh still succeeds. Lineage is by dataset, not by column
+([runbook](docs/runbook.md#lineage)).
+
 ## Lake maintenance
 
 A streaming upsert into Iceberg leaves a trail: every checkpoint commit adds a data file, an
@@ -371,6 +394,8 @@ flink/             Dockerfile (connectors), config.yaml (checkpointing, RocksDB,
 db/init/           TimescaleDB hypertables, PostGIS geometry trigger, continuous aggregate
 dbt/               analytics layer: staging, intermediate models, flood-risk marts, tests
 schemas/           one JSON Schema per topic: the data contracts
+lineage/           OpenLineage emitter for what has no integration, Marquez settings, tests;
+                   run by docker-compose.lineage.yml
 grafana/           provisioned datasources, the overview dashboard, and the five use-case dashboards
                    (generated: scripts/build_dashboards.py + grafana/dashboardlib.py)
 airflow/           DAGs (dbt refresh, lake maintenance, consistency check, backfill), the code they
@@ -394,7 +419,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request:
 
 | Job | Checks |
 |---|---|
-| Static checks | `docker compose config`, shellcheck, SQL template placeholders (`scripts/check-sql-templates.sh`), dashboard JSON, generated dashboards up to date (`scripts/build_dashboards.py --check`), YAML, the demo's, the scale-out runner's and the cost model's tests (`scripts/tests`), the Airflow override, the DAGs' logic tests |
+| Static checks | `docker compose config`, shellcheck, SQL template placeholders (`scripts/check-sql-templates.sh`), dashboard JSON, generated dashboards up to date (`scripts/build_dashboards.py --check`), YAML, the demo's, the scale-out runner's and the cost model's tests (`scripts/tests`), the Airflow and lineage overrides, the DAGs' logic tests, lineage that resolves end to end (`lineage/`) |
 | Ingestion unit tests | `pytest` over the connectors' parsing logic (no network, no Kafka) |
 | Data contracts | registers the base branch's schemas in an empty registry and checks that the new ones may follow them; a removed contract fails too |
 | Lake maintenance | builds the `lake-maintenance` image and runs its 71 tests inside it: planning logic, plus compaction, snapshot expiry, orphan removal, the damage check and replay (time travel, windows, filters, one pinned snapshot) on a throwaway Iceberg table |
@@ -418,7 +443,7 @@ cd ingestion; pip install -r requirements-dev.txt; python -m pytest -q
 - **Data coverage.** Road disruptions exist for London only, air quality and Open-Meteo river
   discharge are model output, and sources that publish only their latest value leave a permanent gap
   for the time the stack was off.
-- **Not built:** data lineage, Superset, Debezium CDC, MQTT ingestion.
+- **Not built:** Superset, Debezium CDC, MQTT ingestion.
 
 Everything built, partly built and missing, with the reason, is in [docs/roadmap.md](docs/roadmap.md);
 how to operate it and what went wrong while building it is in [docs/runbook.md](docs/runbook.md).

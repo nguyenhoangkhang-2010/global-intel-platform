@@ -31,6 +31,6 @@ with DAG(
 
     @task(execution_timeout=timedelta(minutes=3, seconds=40))
     def dbt_run() -> None:
-        run_in_service("dbt-refresh", ["dbt", "run"], timeout_s=200)
+        run_in_service("dbt-refresh", ["sh", "/dbt/run.sh"], timeout_s=200)
 
     dbt_run()
