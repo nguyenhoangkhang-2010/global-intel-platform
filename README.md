@@ -512,7 +512,7 @@ cd ingestion; pip install -r requirements-dev.txt; python -m pytest -q
 - **Data coverage.** Road disruptions exist for London only, air quality and Open-Meteo river
   discharge are model output, and sources that publish only their latest value leave a permanent gap
   for the time the stack was off.
-- **Not built:** Superset, MQTT ingestion.
+- **Not built:** Superset.
 
 Everything built, partly built and missing, with the reason, is in [docs/roadmap.md](docs/roadmap.md);
 how to operate it and what went wrong while building it is in [docs/runbook.md](docs/runbook.md).
